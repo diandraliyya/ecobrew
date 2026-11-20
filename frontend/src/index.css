@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+/* Design System EcoBrew */
+@theme {
+  /* Typography */
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+
+  /* Color Palette */
+  --color-ecobrew-bg: #FFF8F2;
+  --color-ecobrew-muted: #504442;
+  --color-ecobrew-primary: #361F1A;
+  --color-ecobrew-ink: #1F1B14;
+  --color-ecobrew-brown: #4E342E;
+  --color-ecobrew-white: #FFFFFF;
+}
+
+/* Global Styling */
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    background-color: var(--color-ecobrew-bg);
+    color: var(--color-ecobrew-ink);
+  }
+
+
+  /* Warna autofill khusus input Login EcoBrew */
+  .login-field:-webkit-autofill,
+  .login-field:-webkit-autofill:hover,
+  .login-field:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px #FFF3E8 inset !important;
+    -webkit-text-fill-color: #361F1A !important;
+    caret-color: #361F1A;
+  }
+
+}

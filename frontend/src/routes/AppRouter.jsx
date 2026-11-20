@@ -1,0 +1,98 @@
+import {
+    BrowserRouter,
+    Routes,
+    Route,
+    Link,
+} from 'react-router-dom'
+import RegisterPage from '../pages/RegisterPage'
+import LoginPage from '../pages/LoginPage'
+import SellerApprovalPage from '../pages/SellerApprovalPage'
+import ProtectedRoute from './ProtectedRoute'
+import SellerListingsPage from '../pages/SellerListingsPage'
+
+// Halaman sementara untuk menguji navigasi
+function PlaceholderPage({ title }) {
+    return (
+        <div className="min-h-screen bg-[#FFF8F2] flex items-center justify-center p-6">
+            <div className="bg-white p-10 rounded-2xl shadow-md text-center max-w-lg w-full">
+
+                <h1 className="text-3xl font-bold text-[#3B211C] mb-4">
+                    {title}
+                </h1>
+
+                <p className="text-gray-600 mb-8">
+                    Halaman ini akan dibuat sesuai desain hi-fi EcoBrew.
+                </p>
+
+                <div className="flex justify-center gap-4 flex-wrap">
+                    <Link to="/" className="text-[#3B211C] underline">
+                        Beranda
+                    </Link>
+
+                    <Link to="/register" className="text-[#3B211C] underline">
+                        Daftar
+                    </Link>
+
+                    <Link to="/login" className="text-[#3B211C] underline">
+                        Masuk
+                    </Link>
+                </div>
+
+            </div>
+        </div>
+    )
+}
+
+function AppRouter() {
+    return (
+        <BrowserRouter>
+            <Routes>
+                <Route
+                    path="/"
+                    element={<PlaceholderPage title="Beranda EcoBrew" />}
+                />
+
+                <Route
+                    path="/register"
+                    element={<RegisterPage />}
+                />
+
+                <Route
+                    path="/login"
+                    element={<LoginPage />}
+                />
+
+                <Route
+                    path="/seller/status"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['pending_approval', 'rejected']}
+                        >
+                            <SellerApprovalPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/listings"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerListingsPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="*"
+                    element={<PlaceholderPage title="Halaman Tidak Ditemukan" />}
+                />
+            </Routes>
+        </BrowserRouter>
+    )
+}
+
+export default AppRouter
