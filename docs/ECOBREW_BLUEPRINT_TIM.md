@@ -1,8 +1,8 @@
 # ECOBREW — Blueprint Teknis & Kontrak Kerja Tim
 
-**Versi:** 1.0 — baseline implementasi MVP  
+**Versi:** 1.1 — baseline schema terpasang + fitur chat MVP  
 **Tanggal:** 20 November 2026  
-**Status:** Usulan rancangan teknis final untuk disepakati dan dijadikan acuan coding tim  
+**Status:** Migration database telah diterapkan dan diverifikasi di Supabase (13 file migration berhasil; 11 tabel domain). Implementasi API/fitur masih dalam pengembangan.  
 **Proyek:** EcoBrew — Platform Pengelolaan Limbah Kopi untuk Mendukung Ekonomi Sirkular (ISIT)
 
 > **PENTING:** Dokumen ini membedakan **[PROPOSAL]** (telah tercantum dalam proposal EcoBrew, terutama Bab 4–5), **[UI]** (terlihat pada mockup yang dibagikan), dan **[KEPUTUSAN IMPLEMENTASI]** (penyempurnaan rancangan teknis untuk sistem nyata). Keputusan implementasi tidak boleh diklaim sebagai isi proposal asli. Jika dosen atau tim meminta perubahan, revisi dokumen dan migration bersama—jangan mengubah kontrak diam-diam.
@@ -46,13 +46,13 @@ flowchart LR
 | Pembeli | Marketplace & filter; detail; rekomendasi; ajukan permintaan; pantau jadwal; profil/riwayat | Dibangun setelah endpoint listing dapat digunakan |
 | Admin | Verifikasi akun penjual; lihat data pengguna/listing; dashboard statistik | **Approve/reject minimal** dibangun awal; dashboard lengkap kemudian |
 
-**[PROPOSAL] Entitas yang sudah disebut:** `users`, `seller_profiles`, `listings`, `orders`, `usage_profiles`, `transactions` (Bab 5.4). **[KEPUTUSAN IMPLEMENTASI] Tambahan:** `listing_images`, `listing_batches`, `order_status_histories`. Alasan: UI multi-foto, stok harian/per batch, dan pelacakan perubahan status perlu struktur yang tidak ambigu.
+**[PROPOSAL] Entitas yang sudah disebut:** `users`, `seller_profiles`, `listings`, `orders`, `usage_profiles`, `transactions` (Bab 5.4). **[KEPUTUSAN IMPLEMENTASI] Tambahan:** `listing_images`, `listing_batches`, `order_status_histories`, `conversations`, `messages`. Alasan: UI multi-foto, stok harian/per batch, pelacakan status, serta **kebutuhan chat 1-on-1 Pembeli–Penjual** yang ditambahkan tim setelah desain awal. Dua tabel chat **bukan** bagian dari proposal/mockup awal.
 
-**Batas MVP:** tidak ada pembayaran online, kurir terintegrasi, AI generatif, collaborative filtering, chat langsung, atau notifikasi WhatsApp otomatis. `harga_per_kg` hanya informasi kontribusi biaya; permintaan tetap alur pengambilan mandiri (sesuai UI).
+**Batas MVP:** tidak ada pembayaran online, kurir terintegrasi, AI generatif, collaborative filtering, *WebSocket* real-time, chat grup, lampiran chat, atau notifikasi WhatsApp otomatis. **Chat teks 1-on-1** antara Pembeli dan Penjual termasuk MVP (pembaruan kebutuhan tim); pesan baru dapat diambil melalui polling React. `price_per_kg` hanya informasi kontribusi biaya; permintaan tetap alur pengambilan mandiri (sesuai UI).
 
 ---
 
-## 2. ERD final (9 tabel domain)
+## 2. ERD final (11 tabel domain)
 
 ```mermaid
 erDiagram
@@ -69,6 +69,11 @@ erDiagram
     usage_profiles ||--o{ orders : purpose_for
     orders ||--o| transactions : finishes_as
     orders ||--o{ order_status_histories : tracks
+    listings ||--o{ conversations : discussed_in
+    users ||--o{ conversations : buyer_participates
+    users ||--o{ conversations : seller_participates
+    conversations ||--o{ messages : contains
+    users ||--o{ messages : sends
 
     users {
         bigint id PK
@@ -144,11 +149,26 @@ erDiagram
         varchar to_status
         bigint actor_user_id FK
     }
+    conversations {
+        bigint id PK
+        bigint listing_id FK
+        bigint buyer_id FK
+        bigint seller_id FK
+        varchar status
+        timestamp last_message_at
+    }
+    messages {
+        bigint id PK
+        bigint conversation_id FK
+        bigint sender_id FK
+        text body
+        timestamp read_at
+    }
 ```
 
-**Relasi paling penting:** seller = satu user ber-role `seller`; satu penjual mempunyai banyak listing; listing mempunyai beberapa **batch stok nyata**; pesanan mengacu ke **satu batch** dalam MVP; satu pesanan selesai menghasilkan maksimal satu transaksi; setiap perpindahan status memiliki catatan histori.
+**Relasi paling penting:** seller = satu user ber-role `seller`; satu penjual mempunyai banyak listing; listing mempunyai beberapa **batch stok nyata**; pesanan mengacu ke **satu batch** dalam MVP dan dijaga composite FK `(listing_batch_id, listing_id)`; satu pesanan selesai menghasilkan maksimal satu transaksi; setiap perpindahan status memiliki catatan histori. Chat: satu Pembeli punya maksimal satu percakapan per listing, berpasangan dengan Penjual pemilik listing; percakapan punya banyak pesan.
 
-> `FK,UK` pada diagram berarti kolom adalah foreign key sekaligus unique (bukan notasi sintaks SQL). Selain 9 tabel domain di atas, Laravel akan memiliki tabel framework seperti `sessions`, `password_reset_tokens`, `cache` atau tabel lain sesuai konfigurasi starter project. Tabel-tabel itu bukan bagian ERD bisnis.
+> `FK,UK` pada diagram berarti kolom adalah foreign key sekaligus unique (bukan notasi sintaks SQL). Selain 11 tabel domain di atas, Laravel akan memiliki tabel framework seperti `sessions`, `password_reset_tokens`, `cache` atau tabel lain sesuai konfigurasi starter project. Tabel-tabel itu bukan bagian ERD bisnis.
 
 ---
 
@@ -330,10 +350,42 @@ Jangan buat transaksi saat order masih pending/accepted. Statistik “kg tersalu
 
 Bersifat **append-only**; histori tidak boleh diubah/dihapus lewat API biasa. Ini memudahkan debug sinkronisasi penjual-pembeli.
 
-### 3.10 Aturan foreign key, delete, dan indeks
+### 3.10 `conversations` — ruang chat Pembeli–Penjual [TAMBAHAN MVP]
 
-- Index `listings(seller_id, status)`, `listing_batches(listing_id, status, collected_on)`, `orders(buyer_id, status, created_at)`, `orders(listing_id, status)`, `order_status_histories(order_id, created_at)`, `users(role, account_status)`, dan `usage_profiles(slug)` unique.
-- Pastikan semua FK bertipe sama (`bigint`).
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| `id` | bigint PK | Auto increment |
+| `listing_id` | bigint FK `listings.id` | Listing yang sedang didiskusikan; `RESTRICT` saat hapus listing |
+| `buyer_id` | bigint FK `users.id` | Harus pembeli yang login dan berstatus aktif |
+| `seller_id` | bigint FK `users.id` | Harus pemilik `listing_id` dan penjual aktif ketika percakapan dibuat |
+| `status` | varchar(12) | `active` atau `closed`; default `active` |
+| `last_message_at` | timestamptz NULL | Di-update setelah pesan baru tersimpan |
+| `created_at`, `updated_at` | timestamptz | Timestamp Laravel |
+
+**Constraint terpasang:** `UNIQUE (listing_id, buyer_id)`, `CHECK (status IN ('active','closed'))`, `CHECK (buyer_id <> seller_id)`; indeks untuk daftar percakapan per user dan waktu pesan terakhir.
+
+**Aturan bisnis:** `seller_id` **tidak dipercaya dari request frontend**; Laravel mengambilnya dari `listings.seller_id`. Pengguna hanya bisa melihat percakapan jika ID login = `buyer_id` atau `seller_id`. Chat dapat dimulai sebelum ada pesanan. Satu listing yang berbeda punya ruang terpisah meskipun pengguna sama. Percakapan `closed` bisa dibaca, tetapi tidak boleh menerima pesan baru; fitur membuka kembali di luar MVP.
+
+### 3.11 `messages` — isi chat [TAMBAHAN MVP]
+
+| Kolom | Tipe | Aturan |
+|---|---|---|
+| `id` | bigint PK | Auto increment |
+| `conversation_id` | bigint FK `conversations.id` | `ON DELETE CASCADE` jika ruang percakapan benar-benar dihapus |
+| `sender_id` | bigint FK `users.id` | Harus `buyer_id` atau `seller_id` pada conversation terkait |
+| `body` | text | Tidak boleh hanya spasi; maksimal 5.000 karakter |
+| `read_at` | timestamptz NULL | Penanda pesan sudah dibaca **oleh penerima**, bukan pengirim |
+| `created_at`, `updated_at` | timestamptz | Timestamp Laravel |
+
+**Constraint terpasang:** `CHECK (char_length(trim(body)) > 0 AND char_length(body) <= 5000)`; indeks `(conversation_id, created_at)`.
+
+**Aturan bisnis & keamanan:** Laravel menentukan `sender_id` dari `auth()->id()`. Pastikan pengirim peserta percakapan; cegah akses ID percakapan milik orang lain pada endpoint detail/pesan/read. Frontend harus merender isi pesan sebagai teks biasa (jangan menyisipkan HTML mentah). Pengiriman pesan dan update `conversations.last_message_at` dilakukan atomik. Gunakan pagination (mis. 30 pesan per request), pesan terbaru ditampilkan sesuai urutan waktu + `id` untuk tie-break. Pada MVP tidak ada upload gambar, fitur hapus pesan, atau indikator typing.
+
+### 3.12 Aturan foreign key, delete, dan indeks
+
+- Index `listings(seller_id, status)`, `listing_batches(listing_id, status, collected_on)`, `orders(buyer_id, status, created_at)`, `orders(listing_id, status)`, `order_status_histories(order_id, created_at)`, `conversations(buyer_id, last_message_at)`, `conversations(seller_id, last_message_at)`, `messages(conversation_id, created_at)`, `users(role, account_status)`, dan `usage_profiles(slug)` unique.
+- Pastikan semua FK bertipe sama (`bigint`). `listing_batches` mempunyai UNIQUE `(id, listing_id)`; `orders` mempunyai composite FK `(listing_batch_id, listing_id)` ke pasangan tersebut, agar batch mustahil berasal dari listing lain.
+- Tabel `users` mempunyai CHECK role (`buyer`, `seller`, `admin`) dan status (`pending_approval`, `active`, `rejected`, `disabled`); `orders` mempunyai CHECK waktu final harus sama-sama kosong atau keduanya terisi dengan `end > start`.
 - Data order/transaksi historis **jangan** terhapus karena listing dinonaktifkan; gunakan status, bukan hard-delete. Untuk FK domain historis gunakan `RESTRICT`/`NO ACTION` pada penghapusan fisik; `listing_images` boleh dibersihkan saat listing yang belum memiliki histori benar-benar dihapus.
 - Tambahkan `CHECK` `price_per_kg >= 0`, `nominal_quantity_kg > 0`, rentang koordinat valid, `quantity_reserved_kg + quantity_distributed_kg <= quantity_total_kg`, status dan enum nilai sesuai kontrak.
 - Terapkan indeks unique case-insensitive untuk email dengan normalisasi ke lower-case saat registrasi (bisa ditambah indeks ekspresi `LOWER(email)` di PostgreSQL).
@@ -473,7 +525,50 @@ Parameter filter listing: `q`, `purity`, `moisture_condition`, `min_quantity_kg`
 
 **Admin Data Listing untuk MVP bersifat read-only**, sesuai proposal; tidak perlu tombol hapus/approve listing yang tidak ada di scope.
 
-### 5.6 Contoh payload (disepakati lintas tim)
+### 5.6 Chat teks — pembeli dan penjual [TAMBAHAN MVP]
+
+**Semua endpoint chat membutuhkan autentikasi Sanctum.** Sebelum membuat/membaca pesan, server memverifikasi bahwa user adalah peserta percakapan. Akun yang diblokir tidak boleh mengirim pesan; penjual harus `active` agar bisa menerima chat baru. Jangan mengambil `sender_id` maupun `seller_id` dari body React.
+
+| Method | Endpoint | Akses | Kegunaan |
+|---|---|---|---|
+| GET | `/api/v1/conversations` | Buyer/Seller yang login | Inbox milik user; filter optional `status` |
+| POST | `/api/v1/conversations` | Buyer aktif | Buat/ambil room dari `listing_id`; seller ditentukan server |
+| GET | `/api/v1/conversations/{id}` | Peserta room | Detail room dan informasi listing |
+| GET | `/api/v1/conversations/{id}/messages` | Peserta room | Daftar pesan paginated (`per_page`, cursor/page) |
+| POST | `/api/v1/conversations/{id}/messages` | Peserta room; room `active` | Kirim pesan teks, update `last_message_at` |
+| PATCH | `/api/v1/conversations/{id}/read` | Peserta room | Tandai `read_at` untuk pesan pihak lain yang belum dibaca |
+| PATCH | `/api/v1/conversations/{id}/close` | Peserta room | Tutup ruang chat; semua pesan masih bisa dibaca |
+
+**Contoh:** `POST /api/v1/conversations`:
+
+```json
+{"listing_id": 12}
+```
+
+**Contoh:** `POST /api/v1/conversations/7/messages`:
+
+```json
+{"body": "Halo, apakah batch besok masih tersedia?"}
+```
+
+**Contoh respons pesan:**
+
+```json
+{
+  "data": {
+    "id": 52,
+    "conversation_id": 7,
+    "sender_id": 8,
+    "body": "Halo, apakah batch besok masih tersedia?",
+    "read_at": null,
+    "created_at": "2026-11-20T11:00:00Z"
+  }
+}
+```
+
+**Aturan UI & sinkronisasi:** React menampilkan inbox, layar percakapan, kotak input, status dibaca; setelah pesan dikirim optimistik update boleh dilakukan hanya dengan deduplikasi berdasarkan `id`. **Polling** dapat dilakukan sekitar 5–10 detik selama halaman chat aktif (interval konfigurabel; jangan polling ketika tab tidak digunakan). WebSocket/Supabase Realtime tidak diwajibkan. Status `closed` menonaktifkan kolom input. Tidak ada notifikasi push untuk MVP.
+
+### 5.7 Contoh payload (disepakati lintas tim)
 
 **POST `/api/v1/seller/listings`** — JSON untuk data listing; foto di-upload dengan endpoint terpisah sesudah listing punya ID:
 
@@ -669,6 +764,7 @@ eco-brew/
 │   │   │   ├── auth/
 │   │   │   ├── seller/
 │   │   │   ├── buyer/
+│   │   │   ├── chat/
 │   │   │   └── admin/
 │   │   ├── hooks/
 │   │   ├── layouts/
@@ -706,21 +802,21 @@ eco-brew/
 
 | Orang / workstream | Tanggung jawab utama | Ketergantungan |
 |---|---|---|
-| **A — Penjual** | Halaman Listing Saya, tambah/edit listing, upload foto, batch stok, daftar pesanan penjual + aksi terima/tolak/konfirmasi | Auth, migration, kontrak API disepakati |
-| **B — Pembeli** | Marketplace, filter, detail, form request, pesanan, input + hasil rekomendasi | Endpoint listing, profil & order/recommendation disepakati |
-| **C — Shared backend/admin/integrasi** | Setup Laravel–Supabase, migrations, auth/Sanctum, role/policies, seed admin, API response, admin approval, endpoint KPI; membantu review integrasi A/B | Mulai dari hari pertama |
+| **A — Penjual** | Halaman Listing Saya, tambah/edit listing, upload foto, batch stok, daftar pesanan penjual + aksi terima/tolak/konfirmasi; UI inbox chat penjual | Auth, migration, kontrak API disepakati |
+| **B — Pembeli** | Marketplace, filter, detail, form request, pesanan, input + hasil rekomendasi; UI inbox/chat pembeli | Endpoint listing, profil & order/recommendation disepakati |
+| **C — Shared backend/admin/integrasi** | Setup Laravel–Supabase, migrations, auth/Sanctum, role/policies, seed admin, API response, admin approval, endpoint KPI, kontrak & keamanan API chat; membantu review integrasi A/B | Mulai dari hari pertama |
 
 **Catatan realistis:** pembagian bukan berarti seluruh backend ditanggung C. A dan B juga membuat controller/service/test untuk modul yang mereka miliki. C menjadi pengelola skema bersama dan reviewer perubahan kontrak. UI final dari teman desain bisa masuk bertahap setelah fungsi selesai.
 
 ### Urutan sprint dan dependency
 
-1. **Sprint 0 — kontrak bersama:** setujui tabel dan penamaan, buat repo, setup React/Laravel, koneksi PostgreSQL, migration, seed 6 tujuan + 1 admin.
+1. **Sprint 0 — kontrak bersama:** setujui tabel dan penamaan, buat repo, setup React/Laravel, koneksi PostgreSQL, migration 11 tabel domain, seed 6 tujuan + 1 admin. **Progress saat versi 1.1:** repo, Laravel, koneksi Supabase, dan migration selesai; React + seeder masih akan dikerjakan.
 2. **Sprint 1 — auth:** register buyer/seller, login/logout/me, approved seller; role guards frontend **dan** backend.
 3. **Sprint 2 — penjual CRUD:** profil usaha, listing, upload, batch stok; public GET listing sudah membaca PostgreSQL.
 4. **Sprint 3 — pembeli:** marketplace/filter, detail, permintaan; seller dapat lihat order pending.
 5. **Sprint 4 — transaksi:** accept/reject/schedule/complete, transaksi + history, validasi persediaan.
 6. **Sprint 5 — rekomendasi:** seed knowledge base terverifikasi sebagai rule awal, hitung skor, alasan rekomendasi, tes pembobotan.
-7. **Sprint 6 — admin & QA:** dashboard statistik dari data aktual, status seller/listing, uji end-to-end dan polishing hi-fi.
+7. **Sprint 6 — chat, admin & QA:** chat teks 1-on-1 React/Laravel, dashboard statistik dari data aktual, status seller/listing, uji end-to-end dan polishing hi-fi.
 
 ---
 
@@ -730,7 +826,7 @@ eco-brew/
 
 - Password hanya lewat `Hash::make`/Auth Laravel; jangan menyimpan plain text atau hashing manual di React.
 - Gunakan `auth:sanctum`, middleware `role`/`account_status`, Policies (`ListingPolicy`, `OrderPolicy`) dan server-side Form Requests.
-- Seluruh endpoint seller memastikan **listing.seller_id = auth()->id()**; endpoint buyer memastikan **order.buyer_id = auth()->id()**; admin hanya memantau/menyetujui sesuai scope.
+- Seluruh endpoint seller memastikan **listing.seller_id = auth()->id()**; endpoint buyer memastikan **order.buyer_id = auth()->id()**; semua endpoint chat memastikan **user login adalah buyer/seller pada conversation tersebut**; admin hanya memantau/menyetujui sesuai scope.
 - Batasi login rate, validasi upload, jangan mempercayai ID role dari body request.
 - Jangan commit `.env`, database password, Supabase secret/service key, atau kredensial S3 ke Git.
 - Karena React **tidak mengakses DB secara langsung**, authorization utama berada di Laravel. RLS Supabase tidak menggantikan Laravel Policies pada koneksi Postgres server-side; bila kelak React memakai Supabase Data API, desain RLS/auth wajib dievaluasi ulang.
@@ -802,6 +898,18 @@ eco-brew/
 - [ ] Material yang dilarang pada profil tidak lolos filter.
 - [ ] Listing yang stoknya kurang tidak bisa dipesan melebihi ketersediaan.
 
+### Chat
+
+- [ ] Pembeli dapat membuka chat dari halaman detail listing; satu buyer + satu listing menghasilkan satu conversation (bukan duplikat).
+- [ ] `seller_id` percakapan selalu diambil dari listing oleh Laravel.
+- [ ] Hanya buyer/seller yang tercatat sebagai peserta dapat membaca/mengirim pesan dan menandai dibaca.
+- [ ] Pihak ketiga tidak bisa mengakses room/pesan walaupun mengetahui ID (403/404).
+- [ ] Pesan kosong, hanya spasi, atau >5.000 karakter ditolak.
+- [ ] `last_message_at` ter-update setelah pesan dikirim; inbox diurutkan berdasarkan aktivitas terbaru.
+- [ ] `read_at` hanya diisi untuk pesan lawan bicara.
+- [ ] Conversation `closed` tetap dapat dibaca, tetapi tidak dapat menerima pesan baru.
+- [ ] React hanya merender body sebagai teks; tidak mengeksekusi HTML/skrip dari pesan.
+
 ### Data & UI
 
 - [ ] Angka dashboard admin berasal dari agregasi query nyata (bukan hardcoded 48/28/24).
@@ -824,7 +932,8 @@ Dokumen ini memilih default yang cukup aman untuk MVP; apabila tim ingin berbeda
 6. **Rekomendasi:** bobot di proposal tetap 30/25/20/15/10; formula komponen dan ambang usia adalah **asumsi implementasi** yang perlu diuji/disepakati; skor bukan sertifikasi kualitas.
 7. **Peta:** jarak Haversine dari koordinat, bukan jarak tempuh kendaraan. Untuk alamat teks, perlu titik pin/geocoding; lokasi string saja tidak cukup untuk skor jarak.
 8. **MVP scope:** dashboard admin read-only untuk listing, approval seller, tanpa fitur moderasi listing tambahan.
-9. **Versi framework:** kunci satu versi Laravel + versi PHP + versi React/Node setelah inisialisasi repo; jangan beda antar anggota.
+9. **Versi framework:** backend telah dibuat dengan Laravel 13.43.0 dan PHP lokal 8.5.7; versi React/Node masih perlu dikunci setelah setup FE. Jangan beda antar anggota.
+10. **Chat:** tambahan MVP setelah mockup awal: 1-on-1 teks per listing, lewat Laravel REST API; belum memakai WebSocket, lampiran, atau push notification. Halaman hi-fi perlu menu Inbox/Chat untuk buyer dan seller.
 
 ---
 
@@ -834,7 +943,7 @@ Dokumen ini memilih default yang cukup aman untuk MVP; apabila tim ingin berbeda
 
 1. Buat repo `ecobrew` dengan folder `frontend`, `backend`, `docs`.
 2. Buat project Supabase dan salin connection info ke `backend/.env` lokal; sediakan `backend/.env.example` **tanpa nilai rahasia**.
-3. Buat dan review **9 migration domain** dengan `$table->timestampsTz()` untuk timestamp bertimezone, sesuai urutan dependensi: `users` → `seller_profiles` + `usage_profiles` → `listings` → `listing_images` + `listing_batches` → `orders` → `transactions` + `order_status_histories`. `approved_by` self-reference pada `users` dibuat dengan FK yang tepat.
+3. Buat dan review **11 tabel domain (10 migration khusus EcoBrew, ditambah migration users bawaan Laravel)** dengan `$table->timestampsTz()` untuk timestamp bertimezone, sesuai urutan dependensi: `users` → `seller_profiles` + `usage_profiles` → `listings` → `listing_images` + `listing_batches` → `orders` → `transactions` + `order_status_histories` → `conversations` → `messages`. `approved_by` self-reference pada `users` dibuat dengan FK yang tepat. **Sudah selesai di Supabase, per 20 November 2026.**
 4. Seeder: 1 admin, 2 seller (satu approved, satu pending), 1–2 buyer, beberapa listing dan batch, enam `usage_profiles` dengan asumsi rule terdokumentasi.
 5. Buat endpoint `/api/v1/me`, auth Sanctum, dan `/api/v1/listings` dahulu.
 6. Pastikan React dapat login dan menampilkan listing **dari database**.
@@ -853,6 +962,19 @@ Dokumen ini memilih default yang cukup aman untuk MVP; apabila tim ingin berbeda
 - **Bab 5.6:** password hash, pemisahan akses role, validasi input, batas file dan pengujian.
 - **Bab 6:** halaman landing, auth, pembeli, penjual, admin pada mockup.
 
-**Keputusan baru untuk implementasi nyata:** Laravel REST API terpisah dari React SPA; Laravel Sanctum; `listing_images`, `listing_batches`, `order_status_histories`; formula 0–1 per komponen; detail field/index/constraint; respons JSON; endpoint; status `accepted` dan `scheduled` dibedakan; strategi reservasi stok; pembagian sprint.
+**Keputusan baru untuk implementasi nyata:** Laravel REST API terpisah dari React SPA; Laravel Sanctum; `listing_images`, `listing_batches`, `order_status_histories`, `conversations`, `messages`; formula 0–1 per komponen; detail field/index/constraint; respons JSON; endpoint; status `accepted` dan `scheduled` dibedakan; strategi reservasi stok; pembagian sprint.
 
 > **Aturan kolaborasi:** bila terjadi perubahan field atau status, pemilik perubahan membuat PR yang sekaligus memperbarui: **migration + API Resource/Request + test + dokumen ini**. Jangan mengubah struktur DB langsung di dashboard Supabase tanpa mencatatnya di migration.
+
+---
+
+## 13. Catatan implementasi aktual (per 20 November 2026)
+
+- **Repository:** `ecobrew` (private); folder `frontend/`, `backend/`, `docs/` tersedia secara lokal. `backend/` telah diinisialisasi dengan Laravel 13.43.0.
+- **Database:** PostgreSQL 17.12 di Supabase, region Southeast Asia (Singapore). Laravel terkoneksi lewat Session Pooler. **Jangan bagikan nilai `.env`, password, atau connection string berisi rahasia.**
+- **Migration:** 13 file migration berhasil `DONE`, termasuk 3 migration bawaan Laravel (yang membuat beberapa tabel framework) dan 10 migration domain tambahan; total **11 tabel domain** karena `users` dibuat oleh migration bawaan Laravel yang telah dimodifikasi.
+- **Verifikasi:** sebelas tabel domain telah terlihat di Table Editor Supabase schema `public`: `users`, `seller_profiles`, `listings`, `listing_images`, `listing_batches`, `usage_profiles`, `orders`, `transactions`, `order_status_histories`, `conversations`, `messages`.
+- **Constraint yang sudah diterapkan:** CHECK pada role/status user; CHECK jadwal final order berpasangan; UNIQUE `(listing_batches.id, listing_id)` beserta composite FK `orders(listing_batch_id, listing_id)`; constraint kuantitas/status; UNIQUE satu cover photo/listing; UNIQUE satu conversation per `(listing_id, buyer_id)`; CHECK pesan tidak kosong/panjang maksimal.
+- **Belum dibuat:** React app, API controller, model Eloquent domain, policy, auth Sanctum, seeder, koneksi Storage, tampilan chat dan pengujian end-to-end. **Keberhasilan migration tidak sama dengan seluruh aplikasi sudah berjalan.**
+- **Catatan risiko:** status role user dan peserta chat tetap wajib dicek backend; database FK hanya membuktikan record ada, bukan bahwa `seller_id` benar pemilik listing atau `sender_id` peserta conversation. Batas harga/umur ampas rekomendasi masih berupa aturan prototipe yang memerlukan validasi.
+
