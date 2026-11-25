@@ -25,10 +25,19 @@ function LoginPage() {
     const [error, setError] = useState('')
     const { user, loading: authLoading, login } = useAuth()
     const navigate = useNavigate()
-
     useEffect(() => {
         if (authLoading || !user) return
 
+        // Admin aktif diarahkan ke Dashboard Admin
+        if (
+            user.role === 'admin' &&
+            user.account_status === 'active'
+        ) {
+            navigate('/admin', { replace: true })
+            return
+        }
+
+        // Seller yang belum disetujui
         if (
             user.role === 'seller' &&
             ['pending_approval', 'rejected'].includes(
@@ -36,8 +45,22 @@ function LoginPage() {
             )
         ) {
             navigate('/seller/status', { replace: true })
+            return
         }
+
+        // Seller aktif diarahkan ke halaman listing
+        if (
+            user.role === 'seller' &&
+            user.account_status === 'active'
+        ) {
+            navigate('/seller/listings', { replace: true })
+            return
+        }
+
+        // Buyer tetap pada halaman sukses sementara
+        // karena Dashboard Buyer belum tersedia
     }, [user, authLoading, navigate])
+
 
     function handleChange(event) {
         const { name, value } = event.target

@@ -9,6 +9,7 @@ import LoginPage from '../pages/LoginPage'
 import SellerApprovalPage from '../pages/SellerApprovalPage'
 import ProtectedRoute from './ProtectedRoute'
 import SellerListingsPage from '../pages/SellerListingsPage'
+import { adminRoutes } from '../features/admin/routes'
 
 // Halaman sementara untuk menguji navigasi
 function PlaceholderPage({ title }) {
@@ -85,7 +86,26 @@ function AppRouter() {
                         </ProtectedRoute>
                     }
                 />
-
+                <Route
+                    path={adminRoutes.path}
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['admin']}
+                            allowedStatuses={['active']}
+                        >
+                            {adminRoutes.element}
+                        </ProtectedRoute>
+                    }
+                >
+                    {adminRoutes.children.map((route, index) => (
+                        <Route
+                            key={index}
+                            index={route.index}
+                            path={route.index ? undefined : route.path}
+                            element={route.element}
+                        />
+                    ))}
+                </Route>
                 <Route
                     path="*"
                     element={<PlaceholderPage title="Halaman Tidak Ditemukan" />}
