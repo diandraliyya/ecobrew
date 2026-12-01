@@ -11,8 +11,14 @@ import SellerApprovalPage from '../pages/SellerApprovalPage'
 import ProtectedRoute from './ProtectedRoute'
 import SellerListingsPage from '../pages/SellerListingsPage'
 import { adminRoutes } from '../features/admin/routes'
-import SellerAddListingPage from '../pages/SellerAddListingPage'
 import { buyerRoutes } from '../features/buyer/routes'
+
+import SellerAddListingPage from '../pages/SellerAddListingPage'
+import SellerDashboardPage from '../pages/SellerDashboardPage'
+import SellerOrdersPage from '../pages/SellerOrdersPage'
+import SellerChatPage from '../pages/SellerChatPage'
+import SellerProfilePage from '../pages/SellerProfilePage'
+import SellerProfileEditPage from '../pages/SellerProfileEditPage'
 
 // Halaman sementara untuk menguji navigasi
 function PlaceholderPage({ title }) {
@@ -52,7 +58,10 @@ function AppRouter() {
         <BrowserRouter>
             <Routes>
 
-                {/* Public Routes */}
+                {/* =====================================
+                    PUBLIC ROUTES
+                ===================================== */}
+
                 <Route
                     path="/"
                     element={<PlaceholderPage title="Beranda EcoBrew" />}
@@ -68,7 +77,23 @@ function AppRouter() {
                     element={<LoginPage />}
                 />
 
-                {/* Seller Routes */}
+
+                {/* =====================================
+                    SELLER ROUTES
+                ===================================== */}
+
+                <Route
+                    path="/seller/dashboard"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerDashboardPage />
+                        </ProtectedRoute>
+                    }
+                />
+
                 <Route
                     path="/seller/status"
                     element={
@@ -117,7 +142,59 @@ function AppRouter() {
                     }
                 />
 
-                {/* Admin Routes */}
+                <Route
+                    path="/seller/orders"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerOrdersPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/chat"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerChatPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/profile/edit"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerProfileEditPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/profile"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerProfilePage />
+                        </ProtectedRoute>
+                    }
+                />
+
+
+                {/* =====================================
+                    ADMIN ROUTES
+                ===================================== */}
+
                 <Route
                     path={adminRoutes.path}
                     element={
@@ -139,7 +216,11 @@ function AppRouter() {
                     ))}
                 </Route>
 
-                {/* Buyer Routes */}
+
+                {/* =====================================
+                    BUYER ROUTES
+                ===================================== */}
+
                 <Route
                     path={buyerRoutes.path}
                     element={
@@ -161,7 +242,11 @@ function AppRouter() {
                     ))}
                 </Route>
 
-                {/* Halaman Tidak Ditemukan */}
+
+                {/* =====================================
+                    NOT FOUND
+                ===================================== */}
+
                 <Route
                     path="*"
                     element={
