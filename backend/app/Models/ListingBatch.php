@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ListingBatch extends Model
 {
@@ -33,5 +34,13 @@ class ListingBatch extends Model
     public function listing(): BelongsTo
     {
         return $this->belongsTo(Listing::class);
+    }
+
+    public function orders(): HasMany
+    {
+        return $this->hasMany(
+            Order::class,
+            'listing_batch_id'
+        );
     }
 }

@@ -43,6 +43,12 @@ return [
             'SUPABASE_LISTING_IMAGES_BUCKET',
             'listing-images'
         ),
+
+        // Bucket foto profil usaha Penjual
+        'seller_profile_images_bucket' => env(
+            'SUPABASE_SELLER_PROFILE_IMAGES_BUCKET',
+            'seller-profile-images'
+        ),
     ],
 
     'slack' => [

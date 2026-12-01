@@ -9,6 +9,10 @@ use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AdminListingController;
 use App\Http\Controllers\Api\V1\SellerListingImageController;
+use App\Http\Controllers\Api\V1\SellerOrderController;
+use App\Http\Controllers\Api\V1\SellerProfileController;
+use App\Http\Controllers\Api\V1\SellerDashboardController;
+use App\Http\Controllers\Api\V1\SellerChatController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -87,6 +91,51 @@ Route::prefix('v1/seller')
     ->middleware(['auth:sanctum', 'seller.active'])
     ->group(function () {
 
+        // Dashboard Penjualan
+        Route::get(
+            '/dashboard',
+            [SellerDashboardController::class, 'index']
+        );
+
+        // =====================================
+        // CHAT PENJUAL
+        // =====================================
+
+        // Mengambil daftar percakapan
+        Route::get(
+            '/conversations',
+            [SellerChatController::class, 'index']
+        );
+
+        // Mengambil riwayat pesan
+        Route::get(
+            '/conversations/{id}/messages',
+            [SellerChatController::class, 'messages']
+        )->whereNumber('id');
+
+        // Mengirim pesan
+        Route::post(
+            '/conversations/{id}/messages',
+            [SellerChatController::class, 'storeMessage']
+        )->whereNumber('id');
+
+        // Menandai pesan sebagai sudah dibaca
+        Route::patch(
+            '/conversations/{id}/read',
+            [SellerChatController::class, 'markRead']
+        )->whereNumber('id');
+
+        // Profil Penjual
+        Route::get(
+            '/profile',
+            [SellerProfileController::class, 'show']
+        );
+
+        Route::put(
+            '/profile',
+            [SellerProfileController::class, 'update']
+        );
+
         // Mengambil daftar listing milik Penjual login
         Route::get(
             '/listings',
@@ -129,5 +178,46 @@ Route::prefix('v1/seller')
             [SellerListingImageController::class, 'destroy']
         )->whereNumber('id')
         ->whereNumber('imageId');
+
+
+        // =====================================
+        // PESANAN DAN PERMINTAAN PENJUAL
+        // =====================================
+
+        // Daftar permintaan masuk
+        Route::get(
+            '/orders',
+            [SellerOrderController::class, 'index']
+        );
+
+        // Detail pesanan
+        Route::get(
+            '/orders/{id}',
+            [SellerOrderController::class, 'show']
+        )->whereNumber('id');
+
+        // Menerima permintaan
+        Route::post(
+            '/orders/{id}/accept',
+            [SellerOrderController::class, 'accept']
+        )->whereNumber('id');
+
+        // Menolak permintaan
+        Route::post(
+            '/orders/{id}/reject',
+            [SellerOrderController::class, 'reject']
+        )->whereNumber('id');
+
+        // Membuat atau mengubah jadwal
+        Route::patch(
+            '/orders/{id}/schedule',
+            [SellerOrderController::class, 'schedule']
+        )->whereNumber('id');
+
+        // Menyelesaikan pesanan dan mencatat transaksi.
+        Route::post(
+            '/orders/{id}/complete',
+            [SellerOrderController::class, 'complete']
+        )->whereNumber('id');
 
     });

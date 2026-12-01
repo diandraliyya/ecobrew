@@ -48,12 +48,12 @@ function LoginPage() {
             return
         }
 
-        // Seller aktif diarahkan ke halaman listing
+        // Seller aktif diarahkan ke Dashboard Penjual
         if (
             user.role === 'seller' &&
             user.account_status === 'active'
         ) {
-            navigate('/seller/listings', { replace: true })
+            navigate('/seller/dashboard', { replace: true })
             return
         }
 

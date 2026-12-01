@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { LogOut, UserRound } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 
@@ -30,7 +30,7 @@ function SellerNavbar() {
 
         {/* Logo */}
         <Link
-          to="/seller/listings"
+          to="/seller/dashboard"
           className="flex shrink-0 items-center gap-2"
         >
           <img
@@ -48,25 +48,67 @@ function SellerNavbar() {
           aria-label="Navigasi Penjual"
           className="order-3 flex w-full items-center gap-1 overflow-x-auto rounded-xl bg-[#F8F0E7] p-1 sm:order-2 sm:w-auto"
         >
-          <Link
+          <NavLink
+            to="/seller/dashboard"
+            className={({ isActive }) =>
+              `whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold transition ${isActive
+                ? 'bg-[#4E342E] text-white'
+                : 'text-[#504442] hover:bg-[#F1E5DA]'
+              }`
+            }
+          >
+            <span className="flex items-center gap-2">
+              Dashboard
+            </span>
+          </NavLink>
+          <NavLink
             to="/seller/listings"
-            aria-current="page"
-            className="whitespace-nowrap rounded-lg bg-[#4E342E] px-4 py-2.5 text-sm font-semibold text-white"
+            className={({ isActive }) =>
+              `whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold transition ${isActive
+                ? 'bg-[#4E342E] text-white'
+                : 'text-[#504442] hover:bg-[#F1E5DA]'
+              }`
+            }
           >
             Listing Saya
-          </Link>
+          </NavLink>
 
-          {/* Menu akan diaktifkan setelah halamannya dibuat */}
-          {['Pesanan', 'Chat', 'Profil'].map((item) => (
-            <span
-              key={item}
-              aria-disabled="true"
-              title="Fitur sedang dikembangkan"
-              className="cursor-default whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-medium text-[#504442] opacity-60"
-            >
-              {item}
-            </span>
-          ))}
+          <NavLink
+            to="/seller/orders"
+            className={({ isActive }) =>
+              `whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold transition ${isActive
+                ? 'bg-[#4E342E] text-white'
+                : 'text-[#504442] hover:bg-[#F1E5DA]'
+              }`
+            }
+          >
+            Pesanan
+          </NavLink>
+
+          <NavLink
+              to="/seller/chat"
+              className={({ isActive }) =>
+                  `whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+                      isActive
+                          ? 'bg-[#4E342E] text-white'
+                          : 'text-[#504442] hover:bg-[#F1E5DA]'
+                  }`
+              }
+          >
+              Chat
+          </NavLink>
+
+          <NavLink
+            to="/seller/profile"
+            className={({ isActive }) =>
+              `whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-semibold transition ${isActive
+                ? 'bg-[#4E342E] text-white'
+                : 'text-[#504442] hover:bg-[#F1E5DA]'
+              }`
+            }
+          >
+            Profil
+          </NavLink>
         </nav>
 
         {/* Akun dan Logout */}

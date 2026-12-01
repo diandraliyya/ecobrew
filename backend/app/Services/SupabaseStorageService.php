@@ -75,6 +75,42 @@ class SupabaseStorageService
     }
 
     /**
+     * ==========================================
+     * SELLER PROFILE IMAGES
+     * ==========================================
+     */
+
+    public function uploadSellerProfileImage(
+        UploadedFile $file,
+        string $path
+    ): void {
+        $this->uploadToBucket(
+            $file,
+            $path,
+            $this->sellerProfileImagesBucket(),
+            'Foto profil usaha gagal diunggah.'
+        );
+    }
+
+    public function deleteSellerProfileImage(string $path): void
+    {
+        $this->deleteFromBucket(
+            $path,
+            $this->sellerProfileImagesBucket(),
+            'Foto profil usaha gagal dihapus.'
+        );
+    }
+
+    public function sellerProfileImagePublicUrl(string $path): string
+    {
+        return $this->baseUrl()
+            . '/storage/v1/object/public/'
+            . rawurlencode($this->sellerProfileImagesBucket())
+            . '/'
+            . $this->encodePath($path);
+    }
+
+    /**
      * Menghasilkan URL publik foto listing.
      * Bucket listing-images harus disetel Public.
      */
@@ -237,6 +273,14 @@ class SupabaseStorageService
         return $this->configuredBucket(
             'listing_images_bucket',
             'Bucket foto listing belum dikonfigurasi.'
+        );
+    }
+
+    private function sellerProfileImagesBucket(): string
+    {
+        return $this->configuredBucket(
+            'seller_profile_images_bucket',
+            'Bucket foto profil usaha belum dikonfigurasi.'
         );
     }
 

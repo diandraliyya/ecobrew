@@ -11,6 +11,11 @@ import ProtectedRoute from './ProtectedRoute'
 import SellerListingsPage from '../pages/SellerListingsPage'
 import { adminRoutes } from '../features/admin/routes'
 import SellerAddListingPage from '../pages/SellerAddListingPage'
+import SellerOrdersPage from '../pages/SellerOrdersPage'
+import SellerProfilePage from '../pages/SellerProfilePage'
+import SellerProfileEditPage from '../pages/SellerProfileEditPage'
+import SellerDashboardPage from '../pages/SellerDashboardPage'
+import SellerChatPage from '../pages/SellerChatPage'
 
 // Halaman sementara untuk menguji navigasi
 function PlaceholderPage({ title }) {
@@ -65,6 +70,18 @@ function AppRouter() {
                 />
 
                 <Route
+                    path="/seller/dashboard"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerDashboardPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
                     path="/seller/status"
                     element={
                         <ProtectedRoute
@@ -111,6 +128,54 @@ function AppRouter() {
                         </ProtectedRoute>
                     }
                 />
+
+                <Route
+                    path="/seller/orders"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerOrdersPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/chat"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerChatPage />
+                        </ProtectedRoute>
+                    }
+                />
+                <Route
+                    path="/seller/profile/edit"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerProfileEditPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/profile"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerProfilePage />
+                        </ProtectedRoute>
+                    }
+                />
+
                 <Route
                     path={adminRoutes.path}
                     element={
