@@ -6,9 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 
 class AdminUserController extends Controller
 {
@@ -21,15 +20,13 @@ class AdminUserController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $query = User::query()
-            ->whereIn('role', ['buyer', 'seller']);
+        $query = User::query()->whereIn('role', ['buyer', 'seller']);
 
         if (!empty($validated['q'])) {
             $keyword = $validated['q'];
-
             $query->where(function ($q) use ($keyword) {
                 $q->where('name', 'ilike', "%{$keyword}%")
-                  ->orWhere('email', 'ilike', "%{$keyword}%");
+                    ->orWhere('email', 'ilike', "%{$keyword}%");
             });
         }
 
@@ -63,56 +60,54 @@ class AdminUserController extends Controller
             ->findOrFail($id);
 
         $data = $user->only([
-            'id',
-            'name',
-            'email',
-            'phone',
-            'address',
-            'role',
-            'account_status',
-            'rejection_reason',
-            'created_at',
-            'approved_at',
+            'id', 'name', 'email', 'phone', 'address', 'role',
+            'account_status', 'rejection_reason', 'created_at', 'approved_at',
         ]);
 
         $data['seller_profile'] = null;
+        $data['verification_document'] = null;
 
-        if (
-            $user->role === 'seller' &&
-            Schema::hasTable('seller_profiles')
-        ) {
-            $profile = DB::table('seller_profiles')
-                ->where('user_id', $user->id)
-                ->first();
+        if ($user->role === 'seller') {
+            $profile = $user->sellerProfile;
 
             if ($profile) {
                 $data['seller_profile'] = [
-                    'business_name' => $profile->business_name ?? null,
-                    'business_address' => $profile->business_address ?? null,
+                    'business_name' => $profile->business_name,
+                    'description' => $profile->description,
+                    'business_address' => $profile->business_address,
+                    'business_latitude' => $profile->business_latitude,
+                    'business_longitude' => $profile->business_longitude,
+                ];
+            }
+
+            $document = $user->verificationDocuments()->first();
+
+            if ($document) {
+                $data['verification_document'] = [
+                    'id' => $document->id,
+                    'original_filename' => $document->original_filename,
+                    'mime_type' => $document->mime_type,
+                    'file_size_bytes' => $document->file_size_bytes,
+                    'submitted_at' => $document->submitted_at,
+                    'status' => $document->status,
+                    'reviewed_at' => $document->reviewed_at,
+                    'review_notes' => $document->review_notes,
+                    'view_path' => "/api/v1/admin/sellers/{$user->id}/verification-document",
                 ];
             }
         }
 
-        return response()->json([
-            'data' => $data,
-        ]);
+        return response()->json(['data' => $data]);
     }
 
-    public function updateStatus(
-        Request $request,
-        int $id
-    ): JsonResponse {
+    public function updateStatus(Request $request, int $id): JsonResponse
+    {
         $validated = $request->validate([
-            'account_status' => [
-                'required',
-                Rule::in(['active', 'disabled']),
-            ],
+            'account_status' => ['required', Rule::in(['active', 'disabled'])],
         ]);
 
         $user = DB::transaction(function () use ($id, $validated) {
-            $user = User::query()
-                ->lockForUpdate()
-                ->findOrFail($id);
+            $user = User::query()->lockForUpdate()->findOrFail($id);
 
             abort_unless(
                 in_array($user->role, ['buyer', 'seller'], true),
@@ -133,9 +128,7 @@ class AdminUserController extends Controller
         });
 
         return response()->json([
-            'data' => $user->only([
-                'id', 'name', 'role', 'account_status',
-            ]),
+            'data' => $user->only(['id', 'name', 'role', 'account_status']),
             'message' => 'Status pengguna berhasil diperbarui.',
         ]);
     }

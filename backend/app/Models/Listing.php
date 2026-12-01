@@ -8,10 +8,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Listing extends Model
 {
-    /**
-     * Data yang boleh diisi melalui mass assignment.
-     * seller_id dan status diatur langsung oleh backend.
-     */
     protected $fillable = [
         'title',
         'description',
@@ -22,6 +18,7 @@ class Listing extends Model
         'accumulation_cycle',
         'nominal_quantity_kg',
         'price_per_kg',
+        'contribution_scheme',
         'pickup_address',
         'pickup_latitude',
         'pickup_longitude',
@@ -45,17 +42,16 @@ class Listing extends Model
         ];
     }
 
-    /**
-     * Satu listing dimiliki satu Penjual.
-     */
     public function seller(): BelongsTo
     {
         return $this->belongsTo(User::class, 'seller_id');
     }
 
-    /**
-     * Satu listing dapat memiliki banyak batch stok.
-     */
+    public function images(): HasMany
+    {
+        return $this->hasMany(ListingImage::class);
+    }
+
     public function batches(): HasMany
     {
         return $this->hasMany(ListingBatch::class);

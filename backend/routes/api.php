@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\SellerListingController;
 use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AdminListingController;
+use App\Http\Controllers\Api\V1\SellerListingImageController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
@@ -60,6 +61,12 @@ Route::prefix('v1/admin')
         );
 
 
+        // Dokumen verifikasi usaha (akses Admin saja).
+        Route::get(
+            '/sellers/{id}/verification-document',
+            [AdminSellerApprovalController::class, 'verificationDocument']
+        )->whereNumber('id');
+
         // Menyetujui pendaftaran Penjual
         Route::post(
             '/sellers/{id}/approve',
@@ -85,5 +92,42 @@ Route::prefix('v1/seller')
             '/listings',
             [SellerListingController::class, 'index']
         );
+
+        // Mengambil detail satu listing milik Penjual login
+        Route::get(
+            '/listings/{id}',
+            [SellerListingController::class, 'show']
+        )->whereNumber('id');
+
+        // Membuat listing baru beserta batch stok awal
+        Route::post(
+            '/listings',
+            [SellerListingController::class, 'store']
+        );
+
+        // Memperbarui informasi listing
+        Route::put(
+            '/listings/{id}',
+            [SellerListingController::class, 'update']
+        )->whereNumber('id');
+
+        // Mengaktifkan atau menonaktifkan listing
+        Route::patch(
+            '/listings/{id}/status',
+            [SellerListingController::class, 'updateStatus']
+        )->whereNumber('id');
+
+        // Upload foto listing
+        Route::post(
+            '/listings/{id}/images',
+            [SellerListingImageController::class, 'store']
+        )->whereNumber('id');
+
+        // Hapus foto listing
+        Route::delete(
+            '/listings/{id}/images/{imageId}',
+            [SellerListingImageController::class, 'destroy']
+        )->whereNumber('id')
+        ->whereNumber('imageId');
 
     });

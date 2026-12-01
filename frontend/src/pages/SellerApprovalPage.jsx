@@ -122,7 +122,7 @@ function SellerApprovalPage() {
                     <p className="mx-auto mt-2 max-w-lg text-sm leading-7 text-ecobrew-muted sm:text-base">
                         {rejected
                             ? 'Pendaftaran akun Penjual Anda belum disetujui. Silakan hubungi Admin EcoBrew untuk informasi lebih lanjut.'
-                            : 'Registrasi akun Penjual Anda berhasil. Saat ini, Admin EcoBrew sedang meninjau pendaftaran Anda sebelum fitur Penjual dapat digunakan.'}
+                            : 'Registrasi akun Penjual Anda berhasil. Admin EcoBrew sedang memeriksa informasi usaha, titik koordinat lokasi, dan surat pernyataan bertanda tangan sebelum fitur Penjual dapat digunakan.'}
                     </p>
 
                     <div className="mx-auto mt-8 max-w-md rounded-2xl border border-[#E8E3DF] bg-[#FFF8F2] p-5 text-left">

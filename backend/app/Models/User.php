@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
@@ -49,9 +51,16 @@ class User extends Authenticatable
     /**
      * Relasi satu Penjual dengan satu profil usaha.
      */
-    public function sellerProfile()
+    public function sellerProfile(): HasOne
     {
         return $this->hasOne(SellerProfile::class);
+    }
+
+    /** Dokumen verifikasi usaha yang pernah diajukan penjual. */
+    public function verificationDocuments(): HasMany
+    {
+        return $this->hasMany(SellerVerificationDocument::class)
+            ->orderByDesc('submitted_at');
     }
 
     /**

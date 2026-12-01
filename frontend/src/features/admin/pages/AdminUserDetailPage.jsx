@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { approveSeller, getAdminUser, rejectSeller, updateUserStatus } from '../../../api/admin';
+import { approveSeller, getAdminUser, getSellerVerificationDocumentUrl, rejectSeller, updateUserStatus } from '../../../api/admin';
 import { CheckIcon } from '../components/icons';
 import { Button, ConfirmModal, ErrorBlock, LoadingBlock, RoleAvatar, RoleBadge, StatusBadge, useToast } from '../components/ui';
 import { errorMessage, formatDate } from '../format';
 import { useAsync } from '../hooks/useAsync';
 
 const CHECKS = [
-  { key: 'identity', title: 'Identitas penanggung jawab', hint: 'Cocokkan nama pemilik dengan data akun.' },
+  { key: 'identity', title: 'Identitas penanggung jawab', hint: 'Cocokkan nama penanggung jawab dengan informasi pada pengajuan.' },
   { key: 'contact', title: 'Kontak operasional', hint: 'Pastikan email dan nomor telepon dapat dihubungi.' },
-  { key: 'business', title: 'Informasi usaha', hint: 'Pastikan nama dan lokasi kedai sesuai.' },
+  { key: 'business', title: 'Informasi usaha', hint: 'Periksa nama dan alamat usaha yang dicantumkan.' },
+  { key: 'location', title: 'Titik koordinat lokasi usaha', hint: 'Periksa titik lokasi pada peta dan kesesuaiannya dengan alamat usaha.' },
+  { key: 'signed_document', title: 'Surat pernyataan bertanda tangan', hint: 'Pastikan dokumen dapat dibuka, terbaca, dan sudah ditandatangani.' },
 ];
 
 function Field({ label, value, className = '' }) {
@@ -48,7 +50,7 @@ export default function AdminUserDetailPage() {
   const profile = u.seller_profile ?? {};
   const isSeller = u.role === 'seller';
   const pending = isSeller && u.account_status === 'pending_approval';
-  const allChecked = CHECKS.every((c) => checked[c.key]);
+  const allChecked = CHECKS.every((c) => checked[c.key]) && Boolean(u.verification_document);
   const noteValid = note.trim().length >= 5;
   const [accessTitle, accessText] = ACCESS_COPY[u.account_status] ?? ACCESS_COPY.active;
   const displayName = isSeller ? (profile.business_name || u.name) : u.name;
@@ -56,7 +58,7 @@ export default function AdminUserDetailPage() {
 
   async function approve() {
     setBusy(true);
-    try { await approveSeller(u.id); toast.success(`${u.name} disetujui.`); reload(); }
+    try { await approveSeller(u.id, Object.fromEntries(CHECKS.map((item) => [item.key, Boolean(checked[item.key])])), note.trim()); toast.success(`${u.name} disetujui.`); reload(); }
     catch (e) { toast.error(errorMessage(e)); }
     finally { setBusy(false); }
   }
@@ -120,7 +122,14 @@ export default function AdminUserDetailPage() {
               <Divider />
               <dl className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <Field label="Nama usaha" value={profile.business_name} />
-                <Field label="Lokasi usaha" value={profile.business_address} />
+                <Field label="Alamat usaha" value={profile.business_address} className="sm:col-span-2" />
+                <Field label="Latitude" value={profile.business_latitude} />
+                <Field label="Longitude" value={profile.business_longitude} />
+                {profile.business_latitude != null && profile.business_longitude != null && (
+                  <div className="sm:col-span-2">
+                    <a href={`https://www.google.com/maps?q=${encodeURIComponent(`${profile.business_latitude},${profile.business_longitude}`)}`} target="_blank" rel="noreferrer" className="text-[13px] font-semibold text-[#50362F] underline">Lihat titik lokasi usaha di Google Maps</a>
+                  </div>
+                )}
               </dl>
             </>)}
             <Divider />
@@ -129,6 +138,32 @@ export default function AdminUserDetailPage() {
               <Field label="Tanggal pendaftaran" value={formatDate(u.created_at)} />
             </dl>
           </Panel>
+
+          {isSeller && (
+            <Panel className="flex flex-col gap-4">
+              <div>
+                <h2 className="text-[20px] font-semibold leading-7 tracking-[-0.3px] text-[#361f1a]">Dokumen Verifikasi Usaha</h2>
+                <p className="text-[13px] leading-[18px] text-[#504442]">Surat pernyataan yang diunggah penjual saat pendaftaran.</p>
+              </div>
+              <Divider />
+              {u.verification_document ? (
+                <>
+                  <div className="flex flex-col gap-1">
+                    <p className="text-[14px] font-semibold text-[#361f1a]">{u.verification_document.original_filename}</p>
+                    <p className="text-[12px] text-[#504442]">{u.verification_document.mime_type} · {Math.max(1, Math.round((u.verification_document.file_size_bytes || 0) / 1024))} KB</p>
+                    <p className="text-[12px] text-[#504442]">Diunggah {formatDate(u.verification_document.submitted_at)}</p>
+                    <p className="text-[12px] text-[#504442]">Status dokumen: {u.verification_document.status}</p>
+                  </div>
+                  <a href={getSellerVerificationDocumentUrl(u.id)} target="_blank" rel="noopener" className="inline-flex w-fit items-center rounded-[10px] border border-[#d4c3bf] px-4 py-2.5 text-[13px] font-semibold text-[#50362F] hover:bg-[#fcf2e6]">Lihat Surat Pernyataan</a>
+                  {u.verification_document.review_notes && (
+                    <p className="rounded-lg bg-[#fcf2e6] p-3 text-[13px] text-[#504442]">Catatan dokumen: {u.verification_document.review_notes}</p>
+                  )}
+                </>
+              ) : (
+                <p className="text-[13px] text-[#93000a]">Belum ada surat pernyataan yang diunggah. Pengajuan tidak dapat disetujui.</p>
+              )}
+            </Panel>
+          )}
 
           <Panel className="flex flex-col gap-2">
             <h2 className="text-[16px] font-semibold leading-6 text-[#361f1a]">Status &amp; Akses Akun</h2>
@@ -175,7 +210,7 @@ export default function AdminUserDetailPage() {
               <div className="flex flex-col gap-2">
                 <Button variant="approve" size="lg" disabled={!allChecked || busy} onClick={approve}><CheckIcon size={14} /> Setujui Akun</Button>
                 <Button variant="neutral" size="lg" disabled={!noteValid || busy} onClick={reject}>Tolak Permohonan</Button>
-                {!allChecked && <p className="text-[12px] leading-4 text-[#504442]">Centang ketiga kriteria untuk mengaktifkan tombol Setujui Akun.</p>}
+                {!allChecked && <p className="text-[12px] leading-4 text-[#504442]">Pastikan dokumen tersedia dan centang kelima kriteria untuk mengaktifkan tombol Setujui Akun.</p>}
               </div>
             </Panel>
           ) : (u.account_status === 'active' || u.account_status === 'disabled') ? (

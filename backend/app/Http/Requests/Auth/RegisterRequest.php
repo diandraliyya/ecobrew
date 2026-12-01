@@ -62,6 +62,7 @@ class RegisterRequest extends FormRequest
             ],
 
             'phone' => [
+                'required_if:role,seller',
                 'nullable',
                 'string',
                 'max:30',
@@ -71,6 +72,41 @@ class RegisterRequest extends FormRequest
                 'nullable',
                 'string',
                 'max:2000',
+            ],
+
+            // Informasi usaha hanya diwajibkan untuk pendaftar Penjual.
+            'business_name' => [
+                'required_if:role,seller',
+                'nullable',
+                'string',
+                'max:160',
+            ],
+            'business_description' => [
+                'nullable',
+                'string',
+                'max:5000',
+            ],
+            'business_address' => [
+                'required_if:role,seller',
+                'nullable',
+                'string',
+                'max:2000',
+            ],
+            'business_latitude' => [
+                'required_if:role,seller',
+                'numeric',
+                'between:-90,90',
+            ],
+            'business_longitude' => [
+                'required_if:role,seller',
+                'numeric',
+                'between:-180,180',
+            ],
+            'verification_document' => [
+                'required_if:role,seller',
+                'file',
+                'mimes:pdf,jpg,jpeg,png',
+                'max:5120',
             ],
         ];
     }
@@ -101,6 +137,27 @@ class RegisterRequest extends FormRequest
 
             'role.in' =>
                 'Peran yang dipilih tidak valid.',
+
+            'phone.required_if' =>
+                'Nomor telepon wajib diisi untuk pendaftaran Penjual.',
+            'business_name.required_if' =>
+                'Nama usaha wajib diisi.',
+            'business_address.required_if' =>
+                'Alamat usaha wajib diisi.',
+            'business_latitude.required_if' =>
+                'Titik lintang lokasi usaha wajib diisi.',
+            'business_latitude.between' =>
+                'Titik lintang harus berada antara -90 dan 90.',
+            'business_longitude.required_if' =>
+                'Titik bujur lokasi usaha wajib diisi.',
+            'business_longitude.between' =>
+                'Titik bujur harus berada antara -180 dan 180.',
+            'verification_document.required_if' =>
+                'Surat pernyataan bertanda tangan wajib diunggah.',
+            'verification_document.mimes' =>
+                'Surat pernyataan harus berformat PDF, JPG, JPEG, atau PNG.',
+            'verification_document.max' =>
+                'Ukuran surat pernyataan maksimal 5 MB.',
         ];
     }
 }

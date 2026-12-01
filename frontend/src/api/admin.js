@@ -8,9 +8,12 @@ export const getAdminOverview = () => api.get('/api/v1/admin/overview').then(dat
 export const getAdminUsers = (params) => api.get('/api/v1/admin/users', { params }).then(data);
 export const getAdminUser = (id) => api.get(`/api/v1/admin/users/${id}`).then(data);
 
-export const approveSeller = (id) => api.post(`/api/v1/admin/sellers/${id}/approve`).then(data);
-export const rejectSeller = (id, rejection_reason) =>
-  api.post(`/api/v1/admin/sellers/${id}/reject`, { rejection_reason }).then(data);
+export const approveSeller = (id, review_checklist, review_notes = '') =>
+  api.post(`/api/v1/admin/sellers/${id}/approve`, { review_checklist, review_notes }).then(data);
+export const rejectSeller = (id, reason) =>
+  api.post(`/api/v1/admin/sellers/${id}/reject`, { reason }).then(data);
+export const getSellerVerificationDocumentUrl = (id) =>
+  `${api.defaults.baseURL}/api/v1/admin/sellers/${id}/verification-document`;
 
 // account_status: 'active' | 'disabled'
 export const updateUserStatus = (id, account_status) =>

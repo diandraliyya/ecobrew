@@ -28,6 +28,23 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'supabase' => [
+        'url' => env('SUPABASE_URL'),
+        'service_role_key' => env('SUPABASE_SERVICE_ROLE_KEY'),
+
+        // Bucket dokumen verifikasi penjual
+        'seller_documents_bucket' => env(
+            'SUPABASE_SELLER_DOCUMENTS_BUCKET',
+            'seller-verification-documents'
+        ),
+
+        // Bucket foto listing ampas kopi
+        'listing_images_bucket' => env(
+            'SUPABASE_LISTING_IMAGES_BUCKET',
+            'listing-images'
+        ),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

@@ -10,6 +10,7 @@ import SellerApprovalPage from '../pages/SellerApprovalPage'
 import ProtectedRoute from './ProtectedRoute'
 import SellerListingsPage from '../pages/SellerListingsPage'
 import { adminRoutes } from '../features/admin/routes'
+import SellerAddListingPage from '../pages/SellerAddListingPage'
 
 // Halaman sementara untuk menguji navigasi
 function PlaceholderPage({ title }) {
@@ -71,6 +72,30 @@ function AppRouter() {
                             allowedStatuses={['pending_approval', 'rejected']}
                         >
                             <SellerApprovalPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/listings/create"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerAddListingPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/listings/:id/edit"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerAddListingPage />
                         </ProtectedRoute>
                     }
                 />
