@@ -9,13 +9,14 @@ use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AdminListingController;
 use App\Http\Controllers\Api\V1\SellerListingImageController;
+use App\Http\Controllers\Api\V1\BuyerListingController;
 
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
 
 /**
- * API v1 EcoBrew - Informasi akun login
+ * API v1 EcoBrew - Informasi akun login.
  */
 Route::prefix('v1')
     ->middleware('auth:sanctum')
@@ -24,7 +25,7 @@ Route::prefix('v1')
     });
 
 /**
- * API v1 EcoBrew - Verifikasi akun Penjual oleh Admin.
+ * API v1 EcoBrew - Admin.
  */
 Route::prefix('v1/admin')
     ->middleware(['auth:sanctum', 'admin'])
@@ -60,8 +61,7 @@ Route::prefix('v1/admin')
             [AdminListingController::class, 'index']
         );
 
-
-        // Dokumen verifikasi usaha (akses Admin saja).
+        // Dokumen verifikasi usaha
         Route::get(
             '/sellers/{id}/verification-document',
             [AdminSellerApprovalController::class, 'verificationDocument']
@@ -87,31 +87,31 @@ Route::prefix('v1/seller')
     ->middleware(['auth:sanctum', 'seller.active'])
     ->group(function () {
 
-        // Mengambil daftar listing milik Penjual login
+        // Daftar listing milik Seller
         Route::get(
             '/listings',
             [SellerListingController::class, 'index']
         );
 
-        // Mengambil detail satu listing milik Penjual login
+        // Detail listing milik Seller
         Route::get(
             '/listings/{id}',
             [SellerListingController::class, 'show']
         )->whereNumber('id');
 
-        // Membuat listing baru beserta batch stok awal
+        // Membuat listing baru
         Route::post(
             '/listings',
             [SellerListingController::class, 'store']
         );
 
-        // Memperbarui informasi listing
+        // Memperbarui listing
         Route::put(
             '/listings/{id}',
             [SellerListingController::class, 'update']
         )->whereNumber('id');
 
-        // Mengaktifkan atau menonaktifkan listing
+        // Mengubah status listing
         Route::patch(
             '/listings/{id}/status',
             [SellerListingController::class, 'updateStatus']
@@ -129,5 +129,26 @@ Route::prefix('v1/seller')
             [SellerListingImageController::class, 'destroy']
         )->whereNumber('id')
         ->whereNumber('imageId');
+
+    });
+
+/**
+ * API v1 EcoBrew - Marketplace Buyer.
+ */
+Route::prefix('v1')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+
+        // Beranda Buyer - Daftar ampas kopi tersedia
+        Route::get(
+            '/listings',
+            [BuyerListingController::class, 'index']
+        );
+
+        // Detail Listing Buyer
+        Route::get(
+            '/listings/{id}',
+            [BuyerListingController::class, 'show']
+        )->whereNumber('id');
 
     });

@@ -4,6 +4,7 @@ import {
     Route,
     Link,
 } from 'react-router-dom'
+
 import RegisterPage from '../pages/RegisterPage'
 import LoginPage from '../pages/LoginPage'
 import SellerApprovalPage from '../pages/SellerApprovalPage'
@@ -11,6 +12,7 @@ import ProtectedRoute from './ProtectedRoute'
 import SellerListingsPage from '../pages/SellerListingsPage'
 import { adminRoutes } from '../features/admin/routes'
 import SellerAddListingPage from '../pages/SellerAddListingPage'
+import { buyerRoutes } from '../features/buyer/routes'
 
 // Halaman sementara untuk menguji navigasi
 function PlaceholderPage({ title }) {
@@ -49,6 +51,8 @@ function AppRouter() {
     return (
         <BrowserRouter>
             <Routes>
+
+                {/* Public Routes */}
                 <Route
                     path="/"
                     element={<PlaceholderPage title="Beranda EcoBrew" />}
@@ -64,6 +68,7 @@ function AppRouter() {
                     element={<LoginPage />}
                 />
 
+                {/* Seller Routes */}
                 <Route
                     path="/seller/status"
                     element={
@@ -111,6 +116,8 @@ function AppRouter() {
                         </ProtectedRoute>
                     }
                 />
+
+                {/* Admin Routes */}
                 <Route
                     path={adminRoutes.path}
                     element={
@@ -131,10 +138,37 @@ function AppRouter() {
                         />
                     ))}
                 </Route>
+
+                {/* Buyer Routes */}
+                <Route
+                    path={buyerRoutes.path}
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['buyer']}
+                            allowedStatuses={['active']}
+                        >
+                            {buyerRoutes.element}
+                        </ProtectedRoute>
+                    }
+                >
+                    {buyerRoutes.children.map((route, index) => (
+                        <Route
+                            key={index}
+                            index={route.index}
+                            path={route.index ? undefined : route.path}
+                            element={route.element}
+                        />
+                    ))}
+                </Route>
+
+                {/* Halaman Tidak Ditemukan */}
                 <Route
                     path="*"
-                    element={<PlaceholderPage title="Halaman Tidak Ditemukan" />}
+                    element={
+                        <PlaceholderPage title="Halaman Tidak Ditemukan" />
+                    }
                 />
+
             </Routes>
         </BrowserRouter>
     )
