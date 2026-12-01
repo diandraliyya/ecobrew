@@ -4,18 +4,21 @@ import {
     Route,
     Link,
 } from 'react-router-dom'
+
 import RegisterPage from '../pages/RegisterPage'
 import LoginPage from '../pages/LoginPage'
 import SellerApprovalPage from '../pages/SellerApprovalPage'
 import ProtectedRoute from './ProtectedRoute'
 import SellerListingsPage from '../pages/SellerListingsPage'
 import { adminRoutes } from '../features/admin/routes'
+import { buyerRoutes } from '../features/buyer/routes'
+
 import SellerAddListingPage from '../pages/SellerAddListingPage'
+import SellerDashboardPage from '../pages/SellerDashboardPage'
 import SellerOrdersPage from '../pages/SellerOrdersPage'
+import SellerChatPage from '../pages/SellerChatPage'
 import SellerProfilePage from '../pages/SellerProfilePage'
 import SellerProfileEditPage from '../pages/SellerProfileEditPage'
-import SellerDashboardPage from '../pages/SellerDashboardPage'
-import SellerChatPage from '../pages/SellerChatPage'
 
 // Halaman sementara untuk menguji navigasi
 function PlaceholderPage({ title }) {
@@ -54,6 +57,11 @@ function AppRouter() {
     return (
         <BrowserRouter>
             <Routes>
+
+                {/* =====================================
+                    PUBLIC ROUTES
+                ===================================== */}
+
                 <Route
                     path="/"
                     element={<PlaceholderPage title="Beranda EcoBrew" />}
@@ -68,6 +76,11 @@ function AppRouter() {
                     path="/login"
                     element={<LoginPage />}
                 />
+
+
+                {/* =====================================
+                    SELLER ROUTES
+                ===================================== */}
 
                 <Route
                     path="/seller/dashboard"
@@ -152,6 +165,7 @@ function AppRouter() {
                         </ProtectedRoute>
                     }
                 />
+
                 <Route
                     path="/seller/profile/edit"
                     element={
@@ -176,6 +190,11 @@ function AppRouter() {
                     }
                 />
 
+
+                {/* =====================================
+                    ADMIN ROUTES
+                ===================================== */}
+
                 <Route
                     path={adminRoutes.path}
                     element={
@@ -196,10 +215,45 @@ function AppRouter() {
                         />
                     ))}
                 </Route>
+
+
+                {/* =====================================
+                    BUYER ROUTES
+                ===================================== */}
+
+                <Route
+                    path={buyerRoutes.path}
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['buyer']}
+                            allowedStatuses={['active']}
+                        >
+                            {buyerRoutes.element}
+                        </ProtectedRoute>
+                    }
+                >
+                    {buyerRoutes.children.map((route, index) => (
+                        <Route
+                            key={index}
+                            index={route.index}
+                            path={route.index ? undefined : route.path}
+                            element={route.element}
+                        />
+                    ))}
+                </Route>
+
+
+                {/* =====================================
+                    NOT FOUND
+                ===================================== */}
+
                 <Route
                     path="*"
-                    element={<PlaceholderPage title="Halaman Tidak Ditemukan" />}
+                    element={
+                        <PlaceholderPage title="Halaman Tidak Ditemukan" />
+                    }
                 />
+
             </Routes>
         </BrowserRouter>
     )
