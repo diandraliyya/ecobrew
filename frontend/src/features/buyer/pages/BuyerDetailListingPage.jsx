@@ -11,15 +11,22 @@ import {
     MapPin,
     Store,
     CheckCircle2,
-    MessageCircle,
     LoaderCircle,
     AlertCircle,
     ChevronLeft,
     ChevronRight,
     Leaf,
+    Camera,
+    Send,
+    ShieldCheck,
+    Layers,
 } from 'lucide-react'
 
-import { getBuyerListingDetail } from '../../../api/buyer'
+import {
+    getBuyerListingDetail,
+    getBuyerUsageProfiles,
+    createBuyerOrder,
+} from '../../../api/buyer'
 
 const dayNames = {
     1: 'Senin',
@@ -39,6 +46,19 @@ const materialNames = {
     other: 'Bahan lainnya',
 }
 
+// const purposes = [
+//     'Pupuk Organik / Komposting Tanah',
+//     'Media Tanam',
+//     'Budidaya Jamur',
+//     'Pembuatan Briket',
+//     'Produk Kerajinan',
+//     'Penelitian dan Edukasi',
+//     'Lainnya',
+// ]
+
+const inputClass =
+    'w-full min-w-0 rounded-xl border border-[#E8DED5] bg-white px-4 py-3 text-sm text-[#361F1A] outline-none focus:border-[#795548] focus:ring-2 focus:ring-[#795548]/10 transition-colors'
+
 const formatNumber = (value) =>
     Number(value || 0).toLocaleString('id-ID', {
         maximumFractionDigits: 2,
@@ -50,11 +70,40 @@ const formatCurrency = (value) =>
 const formatTime = (value) =>
     value ? String(value).slice(0, 5) : '-'
 
-const formatDate = (value) => {
+const formatDays = (days) => {
+    if (!Array.isArray(days) || days.length === 0) {
+        return 'Belum ditentukan'
+    }
+
+    return days
+        .map((day) => dayNames[day] || day)
+        .join(', ')
+}
+
+function getToday() {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date())
+
+    const values = Object.fromEntries(
+        parts.map((part) => [part.type, part.value])
+    )
+
+    return `${values.year}-${values.month}-${values.day}`
+}
+
+function formatDate(value) {
     if (!value) return 'Belum tersedia'
 
+    const date = String(value).slice(0, 10)
+
+    if (date === getToday()) return 'Hari ini'
+
     return new Date(
-        `${value.slice(0, 10)}T00:00:00+07:00`
+        `${date}T00:00:00+07:00`
     ).toLocaleDateString('id-ID', {
         day: 'numeric',
         month: 'long',
@@ -63,30 +112,31 @@ const formatDate = (value) => {
     })
 }
 
-const formatDays = (days) => {
-    if (!Array.isArray(days) || days.length === 0) {
-        return 'Belum ditentukan'
-    }
-
-    return days.map((day) => dayNames[day] || day).join(', ')
-}
-
-function SpecificationItem({ icon: Icon, label, value }) {
+function SpecificationItem({
+    icon: Icon,
+    label,
+    value,
+    iconColor = 'bg-[#EDE4D8] text-[#795548]',
+}) {
     return (
-        <div className="flex items-start gap-3 rounded-xl bg-[#FFF8F2] p-4">
+        <div className="flex items-start gap-3 rounded-xl border border-[#E8DED5] bg-[#FCF9F5] p-4">
 
-            <div className="w-9 h-9 rounded-lg bg-[#F1E4D8] flex items-center justify-center shrink-0">
-                <Icon size={19} className="text-[#795548]" />
+            <div
+                className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${iconColor}`}
+            >
+                <Icon size={20} />
             </div>
 
             <div className="min-w-0">
+
                 <p className="text-xs text-[#86736A] mb-1">
                     {label}
                 </p>
 
-                <p className="text-sm font-semibold text-[#361F1A] break-words">
+                <p className="text-sm sm:text-base font-semibold text-[#361F1A] break-words">
                     {value}
                 </p>
+
             </div>
 
         </div>
@@ -104,14 +154,21 @@ export default function BuyerDetailListingPage() {
     const [activeImage, setActiveImage] = useState(0)
     const [failedImages, setFailedImages] = useState([])
 
+    const [purpose, setPurpose] = useState('')
+    const [usageProfiles, setUsageProfiles] = useState([])
+    const [usageLoading, setUsageLoading] = useState(true)
+    const [usageError, setUsageError] = useState('')
+    const [submitting, setSubmitting] = useState(false)
+
     const [quantity, setQuantity] = useState('')
     const [pickupDate, setPickupDate] = useState('')
     const [pickupTime, setPickupTime] = useState('')
     const [notes, setNotes] = useState('')
+
     const [formError, setFormError] = useState('')
     const [formNotice, setFormNotice] = useState('')
 
-    // Mengambil detail listing dari Laravel
+    // Mengambil data asli dari API Laravel.
     useEffect(() => {
         let cancelled = false
 
@@ -122,6 +179,7 @@ export default function BuyerDetailListingPage() {
 
             setActiveImage(0)
             setFailedImages([])
+            setPurpose('')
             setQuantity('')
             setPickupDate('')
             setPickupTime('')
@@ -130,7 +188,8 @@ export default function BuyerDetailListingPage() {
             setFormNotice('')
 
             try {
-                const response = await getBuyerListingDetail(id)
+                const response =
+                    await getBuyerListingDetail(id)
 
                 if (!cancelled) {
                     setListing(response.data)
@@ -139,15 +198,17 @@ export default function BuyerDetailListingPage() {
             } catch (err) {
                 if (cancelled) return
 
-                if (err.response?.status === 404) {
+                const status = err.response?.status
+
+                if (status === 404) {
                     setError(
                         'Listing tidak ditemukan atau sudah tidak aktif.'
                     )
-                } else if (err.response?.status === 401) {
+                } else if (status === 401) {
                     setError(
                         'Sesi login berakhir. Silakan login kembali.'
                     )
-                } else if (err.response?.status === 403) {
+                } else if (status === 403) {
                     setError(
                         'Kamu tidak memiliki akses ke listing ini.'
                     )
@@ -157,7 +218,10 @@ export default function BuyerDetailListingPage() {
                     )
                 }
 
-                console.error('Detail listing:', err)
+                console.error(
+                    'Gagal memuat detail listing:',
+                    err
+                )
 
             } finally {
                 if (!cancelled) {
@@ -174,6 +238,57 @@ export default function BuyerDetailListingPage() {
 
     }, [id, retry])
 
+    // Mengambil daftar tujuan penggunaan dari database.
+    useEffect(() => {
+        let cancelled = false
+
+        async function fetchUsageProfiles() {
+            setUsageLoading(true)
+            setUsageError('')
+
+            try {
+                const response = await getBuyerUsageProfiles()
+
+                // Mendukung respons Laravel berbentuk { data: [...] }
+                // maupun respons array langsung.
+                const profiles = Array.isArray(response?.data)
+                    ? response.data
+                    : Array.isArray(response)
+                        ? response
+                        : []
+
+                if (!cancelled) {
+                    setUsageProfiles(profiles)
+                }
+            } catch (err) {
+                console.error('Gagal memuat tujuan penggunaan:', err)
+
+                if (!cancelled) {
+                    setUsageError(
+                        err.response?.data?.message ||
+                        'Gagal memuat tujuan penggunaan. Silakan coba lagi.'
+                    )
+                }
+            } finally {
+                if (!cancelled) {
+                    setUsageLoading(false)
+                }
+            }
+        }
+
+        fetchUsageProfiles()
+
+        return () => {
+            cancelled = true
+        }
+    }, [])
+
+    // Scroll ke atas ketika membuka listing berbeda.
+    useEffect(() => {
+        window.scrollTo(0, 0)
+    }, [id])
+
+    // Loading state.
     if (loading) {
         return (
             <div className="min-h-[60vh] flex flex-col items-center justify-center gap-4">
@@ -191,11 +306,12 @@ export default function BuyerDetailListingPage() {
         )
     }
 
+    // Error state.
     if (error || !listing) {
         return (
             <div className="max-w-2xl mx-auto px-5 py-16">
 
-                <div className="bg-white rounded-2xl p-8 text-center">
+                <div className="bg-white rounded-2xl p-8 text-center border border-[#E8DED5]">
 
                     <AlertCircle
                         size={42}
@@ -232,11 +348,15 @@ export default function BuyerDetailListingPage() {
                     </div>
 
                 </div>
+
             </div>
         )
     }
 
     const seller = listing.seller || {}
+
+    const sellerName =
+        seller.business_name || 'Penjual EcoBrew'
 
     const isFree =
         listing.contribution_scheme === 'free'
@@ -247,14 +367,21 @@ export default function BuyerDetailListingPage() {
     const pricePerKg =
         Number(listing.price_per_kg || 0)
 
-    const totalPrice =
-        isFree ? 0 : Number(quantity || 0) * pricePerKg
+    const isAvailable =
+        listing.is_available && availableStock > 0
+
+    const totalPrice = isFree
+        ? 0
+        : Number(quantity || 0) * pricePerKg
 
     const images = Array.isArray(listing.images)
         ? listing.images.filter((image) => image.url)
         : []
 
-    if (images.length === 0 && listing.primary_image_url) {
+    if (
+        images.length === 0 &&
+        listing.primary_image_url
+    ) {
         images.push({
             id: 'primary',
             url: listing.primary_image_url,
@@ -266,59 +393,94 @@ export default function BuyerDetailListingPage() {
 
     const purityLabel =
         listing.purity === 'pure'
-            ? 'Murni (100% Bubuk Kopi)'
+            ? 'Murni'
             : 'Campuran'
 
     const conditionLabel =
         listing.moisture_condition === 'wet'
-            ? 'Basah (Segar)'
+            ? 'Basah'
             : 'Kering'
+
+    const moistureLabel =
+        listing.moisture_percent != null
+            ? `${conditionLabel} (${formatNumber(listing.moisture_percent)}%)`
+            : conditionLabel
+
+    const mixtureLabel =
+        Array.isArray(listing.mixture_materials) &&
+        listing.mixture_materials.length > 0
+            ? listing.mixture_materials
+                .map((item) => materialNames[item] || item)
+                .join(', ')
+            : listing.purity === 'pure'
+                ? 'Tidak ada campuran'
+                : 'Belum dirinci'
 
     const cycleLabel =
         listing.accumulation_cycle === 'daily'
-            ? 'Hari'
-            : 'Batch'
+            ? 'hari'
+            : 'batch'
 
-    const today = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Jakarta',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-    }).format(new Date())
+    const pickupSchedule =
+        listing.pickup_time_from &&
+        listing.pickup_time_to
+            ? `${formatTime(listing.pickup_time_from)} – ${formatTime(listing.pickup_time_to)} WIB`
+            : 'Belum ditentukan'
+
+    const operatingHours =
+        seller.opens_at && seller.closes_at
+            ? `${formatTime(seller.opens_at)} – ${formatTime(seller.closes_at)} WIB`
+            : 'Belum ditentukan'
+
+    const today = getToday()
+
+    const latitude = listing.pickup_latitude
+    const longitude = listing.pickup_longitude
 
     const hasCoordinates =
-        listing.pickup_latitude != null &&
-        listing.pickup_longitude != null &&
-        Number.isFinite(Number(listing.pickup_latitude)) &&
-        Number.isFinite(Number(listing.pickup_longitude))
+        latitude != null &&
+        longitude != null &&
+        String(latitude).trim() !== '' &&
+        String(longitude).trim() !== '' &&
+        Number.isFinite(Number(latitude)) &&
+        Number.isFinite(Number(longitude)) &&
+        Math.abs(Number(latitude)) <= 90 &&
+        Math.abs(Number(longitude)) <= 180
 
-    const mapsUrl = hasCoordinates
-        ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-            `${listing.pickup_latitude},${listing.pickup_longitude}`
-        )}`
-        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-            listing.pickup_address || seller.business_address || ''
-        )}`
+    const mapsQuery = hasCoordinates
+        ? `${latitude},${longitude}`
+        : listing.pickup_address ||
+          seller.business_address ||
+          ''
 
-    // Validasi awal permintaan pengambilan.
-    // Penyimpanan pesanan akan dihubungkan pada tahap berikutnya.
-    function handleRequest(event) {
+    const mapsUrl =
+        `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`
+
+    // Validasi dan kirim permintaan pengambilan ke backend.
+    async function handleRequest(event) {
         event.preventDefault()
+
+        if (submitting) return
 
         setFormError('')
         setFormNotice('')
 
         const requestedQuantity = Number(quantity)
+        const selectedProfile = usageProfiles.find(
+            (profile) => Number(profile.id) === Number(purpose)
+        )
 
-        if (!listing.is_available || availableStock <= 0) {
+        if (!isAvailable) {
             setFormError('Stok ampas kopi tidak tersedia.')
             return
         }
 
-        if (
-            !Number.isFinite(requestedQuantity) ||
-            requestedQuantity <= 0
-        ) {
+        if (!selectedProfile) {
+            setFormError('Pilih tujuan penggunaan ampas kopi.')
+            return
+        }
+
+        if (!Number.isFinite(requestedQuantity) || requestedQuantity <= 0) {
             setFormError('Masukkan jumlah pengambilan yang valid.')
             return
         }
@@ -344,7 +506,7 @@ export default function BuyerDetailListingPage() {
             !listing.pickup_days.map(Number).includes(selectedDay)
         ) {
             setFormError(
-                'Tanggal yang dipilih tidak sesuai jadwal pengambilan Seller.'
+                'Tanggal yang dipilih tidak sesuai jadwal pengambilan penjual.'
             )
             return
         }
@@ -366,7 +528,7 @@ export default function BuyerDetailListingPage() {
             listing.pickup_time_to &&
             pickupTime > formatTime(listing.pickup_time_to)
         ) {
-            setFormError('Jam pengambilan melebihi jadwal Seller.')
+            setFormError('Jam pengambilan melebihi jadwal penjual.')
             return
         }
 
@@ -379,727 +541,1000 @@ export default function BuyerDetailListingPage() {
             return
         }
 
-        setFormNotice(
-            'Data pengambilan valid. Penyimpanan pesanan belum diaktifkan.'
-        )
+        try {
+            setSubmitting(true)
+
+            const response = await createBuyerOrder(id, {
+                usage_profile_id: Number(purpose),
+                requested_quantity_kg: requestedQuantity,
+                requested_pickup_date: pickupDate,
+                requested_time_from: pickupTime,
+                requested_time_to: null,
+                buyer_note: notes.trim() || null,
+            })
+
+            setFormNotice(
+                response?.message ||
+                'Permintaan pengambilan berhasil diajukan.'
+            )
+
+            setPurpose('')
+            setQuantity('')
+            setPickupDate('')
+            setPickupTime('')
+            setNotes('')
+        } catch (err) {
+            console.error('Gagal mengajukan permintaan:', err)
+
+            const validationErrors = err.response?.data?.errors
+
+            setFormError(
+                validationErrors
+                    ? Object.values(validationErrors).flat().join(' ')
+                    : err.response?.data?.message ||
+                      'Permintaan gagal dikirim. Silakan coba lagi.'
+            )
+        } finally {
+            setSubmitting(false)
+        }
     }
 
     return (
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6">
+        <main className="bg-[#FFF8F2] text-[#361F1A]">
 
-            {/* Kembali ke marketplace */}
-            <Link
-                to="/buyer"
-                className="inline-flex items-center gap-2 text-sm font-medium text-[#795548] hover:text-[#361F1A] mb-6"
-            >
-                <ArrowLeft size={17} />
-                Kembali ke Beranda
-            </Link>
+            <div className="max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
 
-            <div className="grid grid-cols-1 lg:grid-cols-3 items-start gap-6">
+                {/* Judul Halaman */}
+                <div>
 
-                {/* Konten Detail Listing */}
-                <div className="lg:col-span-2 min-w-0 space-y-6">
+                    <Link
+                        to="/buyer"
+                        className="inline-flex items-center gap-2 text-sm text-[#795548] hover:underline mb-5"
+                    >
+                        <ArrowLeft size={16} />
+                        Kembali ke Beranda
+                    </Link>
 
-                    {/* Galeri Foto dan Informasi Utama */}
-                    <section className="bg-white rounded-2xl p-4 sm:p-6 border border-[#F0E7DF]">
+                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mb-2">
+                        Detail Listing
+                    </h1>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <p className="text-sm text-[#75635C]">
+                        Berikut detail listing ampas kopi yang kamu pilih.
+                    </p>
 
-                            {/* Galeri Foto */}
-                            <div className="min-w-0">
+                </div>
 
-                                <div className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#EDE4DA]">
+                {/* Galeri Foto */}
+                <section className="space-y-3">
 
-                                    {selectedImage &&
-                                    !failedImages.includes(selectedImage.url) ? (
+                    <div className="relative aspect-[4/3] sm:aspect-[2/1] overflow-hidden rounded-2xl bg-[#EDE4DA]">
+
+                        {selectedImage &&
+                        !failedImages.includes(
+                            selectedImage.url
+                        ) ? (
+
+                            <img
+                                src={selectedImage.url}
+                                alt={
+                                    selectedImage.alt_text ||
+                                    listing.title
+                                }
+                                onError={() =>
+                                    setFailedImages((prev) => [
+                                        ...prev,
+                                        selectedImage.url,
+                                    ])
+                                }
+                                className="w-full h-full object-cover"
+                            />
+
+                        ) : (
+
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-3">
+
+                                <Coffee
+                                    size={52}
+                                    className="text-[#A38B79]"
+                                />
+
+                                <p className="text-sm text-[#75635C]">
+                                    Foto belum tersedia
+                                </p>
+
+                            </div>
+
+                        )}
+
+                        {/* Badge stok dan pemilahan */}
+                        <div className="absolute top-3 sm:top-5 left-3 sm:left-5 flex flex-wrap gap-2 pr-3">
+
+                            <span
+                                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10px] sm:text-xs font-semibold ${
+                                    isAvailable
+                                        ? 'bg-[#E8F3E3] text-[#21472B]'
+                                        : 'bg-[#FCE2DE] text-[#9F3128]'
+                                }`}
+                            >
+
+                                <span
+                                    className={`w-2 h-2 rounded-full ${
+                                        isAvailable
+                                            ? 'bg-[#21472B]'
+                                            : 'bg-[#9F3128]'
+                                    }`}
+                                />
+
+                                {isAvailable
+                                    ? 'Stok Tersedia'
+                                    : 'Stok Habis'}
+
+                            </span>
+
+                            <span className="inline-flex items-center gap-1.5 bg-[#361F1A]/90 text-white rounded-full px-3 py-1.5 text-[10px] sm:text-xs">
+
+                                <Leaf size={13} />
+
+                                {purityLabel}
+
+                            </span>
+
+                        </div>
+
+                        {/* Navigasi foto */}
+                        {images.length > 1 && (
+                            <>
+                                <button
+                                    type="button"
+                                    aria-label="Foto sebelumnya"
+                                    onClick={() =>
+                                        setActiveImage(
+                                            (prev) =>
+                                                (
+                                                    prev -
+                                                    1 +
+                                                    images.length
+                                                ) %
+                                                images.length
+                                        )
+                                    }
+                                    className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 flex items-center justify-center cursor-pointer hover:bg-white shadow-sm"
+                                >
+                                    <ChevronLeft size={22} />
+                                </button>
+
+                                <button
+                                    type="button"
+                                    aria-label="Foto berikutnya"
+                                    onClick={() =>
+                                        setActiveImage(
+                                            (prev) =>
+                                                (prev + 1) %
+                                                images.length
+                                        )
+                                    }
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 flex items-center justify-center cursor-pointer hover:bg-white shadow-sm"
+                                >
+                                    <ChevronRight size={22} />
+                                </button>
+                            </>
+                        )}
+
+                        {selectedImage &&
+                        !failedImages.includes(
+                            selectedImage.url
+                        ) && (
+
+                            <div className="absolute inset-x-0 bottom-0 bg-linear-to-t from-black/60 to-transparent px-4 py-4 sm:px-6">
+
+                                <div className="flex items-center justify-between gap-3 text-white text-xs">
+
+                                    <span className="flex items-center gap-2">
+
+                                        <Camera size={15} />
+
+                                        Foto listing {sellerName}
+
+                                    </span>
+
+                                    <span className="shrink-0">
+                                        {activeImage + 1}/{images.length}
+                                    </span>
+
+                                </div>
+
+                            </div>
+
+                        )}
+
+                    </div>
+
+                    {/* Thumbnail Foto */}
+                    {images.length > 1 && (
+
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-3">
+
+                            {images.map((image, index) => (
+
+                                <button
+                                    type="button"
+                                    key={image.id || index}
+                                    aria-label={`Tampilkan foto ${index + 1}`}
+                                    aria-pressed={
+                                        activeImage === index
+                                    }
+                                    onClick={() =>
+                                        setActiveImage(index)
+                                    }
+                                    className={`aspect-[2.5/1] rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
+                                        activeImage === index
+                                            ? 'border-[#4E342E]'
+                                            : 'border-transparent opacity-80 hover:opacity-100'
+                                    }`}
+                                >
+
+                                    {failedImages.includes(
+                                        image.url
+                                    ) ? (
+
+                                        <div className="w-full h-full bg-[#EDE4DA] flex items-center justify-center">
+                                            <Coffee size={23} />
+                                        </div>
+
+                                    ) : (
 
                                         <img
-                                            src={selectedImage.url}
+                                            src={image.url}
                                             alt={
-                                                selectedImage.alt_text ||
-                                                listing.title
+                                                image.alt_text ||
+                                                `Foto ${index + 1}`
                                             }
                                             onError={() =>
-                                                setFailedImages((prev) => [
-                                                    ...prev,
-                                                    selectedImage.url,
-                                                ])
+                                                setFailedImages(
+                                                    (prev) => [
+                                                        ...prev,
+                                                        image.url,
+                                                    ]
+                                                )
                                             }
                                             className="w-full h-full object-cover"
                                         />
 
-                                    ) : (
-
-                                        <div className="w-full h-full flex flex-col items-center justify-center gap-3">
-
-                                            <Coffee
-                                                size={48}
-                                                className="text-[#A38B79]"
-                                            />
-
-                                            <p className="text-sm text-[#75635C]">
-                                                Foto belum tersedia
-                                            </p>
-
-                                        </div>
-
                                     )}
 
-                                    <span
-                                        className={`absolute top-3 left-3 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                                            isFree
-                                                ? 'bg-[#123C25] text-white'
-                                                : 'bg-[#795548] text-white'
-                                        }`}
-                                    >
-                                        {isFree ? 'Gratis' : 'Berbayar'}
-                                    </span>
+                                </button>
 
-                                    {images.length > 1 && (
-                                        <>
-                                            <button
-                                                type="button"
-                                                aria-label="Foto sebelumnya"
-                                                onClick={() =>
-                                                    setActiveImage((prev) =>
-                                                        (prev - 1 + images.length) %
-                                                        images.length
-                                                    )
-                                                }
-                                                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 rounded-full flex items-center justify-center cursor-pointer"
-                                            >
-                                                <ChevronLeft size={20} />
-                                            </button>
+                            ))}
 
-                                            <button
-                                                type="button"
-                                                aria-label="Foto berikutnya"
-                                                onClick={() =>
-                                                    setActiveImage((prev) =>
-                                                        (prev + 1) % images.length
-                                                    )
-                                                }
-                                                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 bg-white/90 rounded-full flex items-center justify-center cursor-pointer"
-                                            >
-                                                <ChevronRight size={20} />
-                                            </button>
-                                        </>
-                                    )}
+                        </div>
 
-                                </div>
+                    )}
 
-                                {/* Thumbnail */}
-                                {images.length > 1 && (
-                                    <div className="flex flex-wrap gap-2 mt-3">
+                </section>
 
-                                        {images.map((image, index) => (
+                {/* Judul Listing dan Kontribusi */}
+                <section className="space-y-4">
 
-                                            <button
-                                                type="button"
-                                                key={image.id || index}
-                                                aria-label={`Tampilkan foto ${index + 1}`}
-                                                aria-pressed={activeImage === index}
-                                                onClick={() =>
-                                                    setActiveImage(index)
-                                                }
-                                                className={`w-16 h-16 rounded-lg overflow-hidden border-2 cursor-pointer ${
-                                                    activeImage === index
-                                                        ? 'border-[#795548]'
-                                                        : 'border-transparent'
-                                                }`}
-                                            >
-                                                <img
-                                                    src={image.url}
-                                                    alt={`Foto listing ${index + 1}`}
-                                                    className="w-full h-full object-cover"
-                                                />
-                                            </button>
+                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
 
-                                        ))}
+                        <div className="min-w-0">
 
-                                    </div>
-                                )}
+                            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight break-words mb-2">
+                                {listing.title}
+                            </h2>
 
-                            </div>
+                            <div className="flex flex-wrap items-center gap-2 text-sm text-[#75635C]">
 
-                            {/* Informasi Utama */}
-                            <div className="min-w-0">
+                                <Store size={16} />
 
-                                <div className="flex flex-wrap gap-2 mb-3">
+                                <span>
+                                    Disediakan oleh
+                                </span>
 
-                                    <span className="bg-[#F5EBDD] rounded-md px-2.5 py-1 text-xs">
-                                        {listing.purity === 'pure'
-                                            ? 'Murni'
-                                            : 'Campuran'}
-                                    </span>
-
-                                    <span className="bg-[#F5EBDD] rounded-md px-2.5 py-1 text-xs">
-                                        {conditionLabel}
-                                    </span>
-
-                                </div>
-
-                                <h1 className="text-2xl sm:text-3xl font-bold mb-3 break-words">
-                                    {listing.title}
-                                </h1>
-
-                                <div className="flex items-center gap-2 text-sm text-[#75635C] mb-3">
-                                    <Store size={16} />
-
-                                    {seller.business_name || 'Penjual EcoBrew'}
-                                </div>
-
-                                <div className="flex items-start gap-2 text-sm text-[#75635C] mb-5">
-                                    <MapPin size={16} className="shrink-0 mt-0.5" />
-
-                                    <span>
-                                        {listing.pickup_address || 'Alamat belum tersedia'}
-                                    </span>
-                                </div>
-
-                                <p className="text-xs text-[#86736A] mb-1">
-                                    Biaya Pengambilan
-                                </p>
-
-                                <p className="text-2xl font-bold text-[#123C25] mb-4">
-
-                                    {isFree
-                                        ? 'Gratis (Donasi)'
-                                        : formatCurrency(pricePerKg)}
-
-                                    {!isFree && (
-                                        <span className="text-sm font-normal text-[#75635C]">
-                                            {' '}/ kg
-                                        </span>
-                                    )}
-
-                                </p>
-
-                                <div className="bg-[#EDF3E8] rounded-xl p-4">
-
-                                    <div className="flex items-center gap-2 text-[#416536] mb-2">
-
-                                        <Package size={18} />
-
-                                        <span className="text-sm font-semibold">
-                                            Stok Tersedia
-                                        </span>
-
-                                    </div>
-
-                                    <p className="text-2xl font-bold text-[#123C25]">
-                                        {formatNumber(availableStock)} kg
-                                    </p>
-
-                                </div>
+                                <span className="font-semibold text-[#361F1A]">
+                                    {sellerName}
+                                </span>
 
                             </div>
 
                         </div>
 
-                    </section>
+                        <div className="shrink-0">
 
-                    {/* Deskripsi Listing */}
-                    <section className="bg-white rounded-2xl border border-[#F0E7DF] p-5 sm:p-6">
+                            <span
+                                className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold ${
+                                    isFree
+                                        ? 'bg-[#C6E8C8] text-[#21472B]'
+                                        : 'bg-[#EDE4D8] text-[#4E342E]'
+                                }`}
+                            >
 
-                        <h2 className="text-lg font-bold mb-4">
-                            Deskripsi Ampas Kopi
-                        </h2>
+                                <Leaf size={16} />
+
+                                {isFree
+                                    ? 'Gratis (Donasi Sirkular)'
+                                    : `${formatCurrency(pricePerKg)} / kg`}
+
+                            </span>
+
+                        </div>
+
+                    </div>
+
+                    {listing.description && (
 
                         <p className="text-sm leading-relaxed text-[#75635C] whitespace-pre-line break-words">
-                            {listing.description ||
-                                'Belum ada deskripsi tambahan dari penjual.'}
+                            {listing.description}
                         </p>
 
-                    </section>
+                    )}
 
-                    {/* Spesifikasi */}
-                    <section className="bg-white rounded-2xl border border-[#F0E7DF] p-5 sm:p-6">
+                </section>
 
-                        <h2 className="text-lg font-bold mb-5">
-                            Spesifikasi Ampas Kopi
+                {/* Spesifikasi dan Ketersediaan */}
+                <section>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+
+                        <h2 className="text-xl font-bold">
+                            Spesifikasi & Ketersediaan
                         </h2>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <span className="text-xs text-[#75635C] bg-[#EDE4D8] px-3 py-1.5 rounded-full">
+                            Informasi Listing
+                        </span>
 
-                            <SpecificationItem
-                                icon={Coffee}
-                                label="Tingkat Pemilahan"
-                                value={purityLabel}
-                            />
+                    </div>
 
-                            <SpecificationItem
-                                icon={Droplets}
-                                label="Kondisi Ampas"
-                                value={conditionLabel}
-                            />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
 
-                            <SpecificationItem
-                                icon={Droplets}
-                                label="Kadar Air"
-                                value={
-                                    listing.moisture_percent != null
-                                        ? `${formatNumber(listing.moisture_percent)}%`
-                                        : 'Tidak diukur'
-                                }
-                            />
+                        <SpecificationItem
+                            icon={Package}
+                            label="Jumlah Tersedia"
+                            value={`${formatNumber(availableStock)} kg`}
+                            iconColor="bg-[#FFD8CC] text-[#795548]"
+                        />
 
-                            <SpecificationItem
-                                icon={Package}
-                                label="Volume Pengumpulan"
-                                value={`${formatNumber(listing.nominal_quantity_kg)} kg/${cycleLabel}`}
-                            />
+                        <SpecificationItem
+                            icon={Layers}
+                            label="Tingkat Pemilahan"
+                            value={purityLabel}
+                            iconColor="bg-[#C6E8C8] text-[#21472B]"
+                        />
 
-                            <SpecificationItem
-                                icon={CalendarDays}
-                                label="Pengumpulan Terbaru"
-                                value={formatDate(listing.collected_on)}
-                            />
+                        <SpecificationItem
+                            icon={Droplets}
+                            label="Kondisi Ampas"
+                            value={moistureLabel}
+                            iconColor="bg-[#FFD8CC] text-[#795548]"
+                        />
 
-                            <SpecificationItem
-                                icon={Leaf}
-                                label="Bahan Campuran"
-                                value={
-                                    Array.isArray(listing.mixture_materials) &&
-                                    listing.mixture_materials.length > 0
-                                        ? listing.mixture_materials
-                                            .map((item) =>
-                                                materialNames[item] || item
-                                            )
-                                            .join(', ')
-                                        : 'Tidak ada'
-                                }
-                            />
+                        <SpecificationItem
+                            icon={ShieldCheck}
+                            label="Keterangan Campuran"
+                            value={mixtureLabel}
+                        />
 
-                        </div>
+                        <SpecificationItem
+                            icon={CalendarDays}
+                            label="Tanggal Pengumpulan"
+                            value={formatDate(
+                                listing.collected_on
+                            )}
+                        />
 
-                    </section>
+                        <SpecificationItem
+                            icon={Clock}
+                            label="Waktu Ketersediaan"
+                            value={pickupSchedule}
+                        />
 
-                    {/* Informasi Seller */}
-                    <section className="bg-white rounded-2xl border border-[#F0E7DF] p-5 sm:p-6">
+                    </div>
 
-                        <h2 className="text-lg font-bold mb-5">
-                            Informasi Penjual
-                        </h2>
+                    {/* Volume pengumpulan */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 mt-3 bg-[#F5EBDD] rounded-xl px-4 py-3">
 
-                        <div className="flex items-start gap-4">
+                        <span className="text-sm text-[#75635C]">
+                            Volume Pengumpulan
+                        </span>
 
-                            <div className="w-14 h-14 bg-[#F1E4D8] rounded-xl flex items-center justify-center shrink-0">
-                                <Store
-                                    size={28}
-                                    className="text-[#795548]"
-                                />
-                            </div>
+                        <span className="text-sm font-semibold">
+                            {formatNumber(
+                                listing.nominal_quantity_kg
+                            )} kg/{cycleLabel}
+                        </span>
 
-                            <div className="min-w-0">
+                    </div>
 
-                                <h3 className="font-bold text-base">
-                                    {seller.business_name || 'Penjual EcoBrew'}
-                                </h3>
+                </section>
 
-                                <div className="flex items-center gap-1.5 text-xs text-[#416536] mt-1">
+                {/* Informasi Kedai dan Lokasi */}
+                <section className="rounded-2xl border border-[#E8DED5] bg-[#FCF9F5] p-5 sm:p-7 space-y-6">
 
-                                    <CheckCircle2 size={14} />
+                    <div className="flex items-start gap-4">
 
-                                    Penjual Aktif
+                        <div className="w-14 h-14 bg-[#361F1A] rounded-xl text-white flex items-center justify-center shrink-0">
 
-                                </div>
-
-                                <p className="text-sm text-[#75635C] leading-relaxed mt-3">
-                                    {seller.description ||
-                                        'Belum ada deskripsi usaha.'}
-                                </p>
-
-                            </div>
+                            <Coffee size={28} />
 
                         </div>
 
-                        <div className="border-t border-[#E8DED5] mt-5 pt-5 space-y-4">
+                        <div className="min-w-0">
 
-                            <div className="flex items-start gap-3">
+                            <h2 className="text-lg sm:text-xl font-bold break-words">
+                                {sellerName}
+                            </h2>
 
-                                <MapPin
-                                    size={18}
-                                    className="text-[#795548] shrink-0 mt-1"
-                                />
+                            <span className="inline-flex items-center gap-1.5 bg-[#C6E8C8] text-[#21472B] text-xs font-medium px-2.5 py-1 rounded-full mt-2">
 
-                                <div>
+                                <CheckCircle2 size={13} />
 
-                                    <p className="text-sm font-semibold">
-                                        Alamat Usaha
-                                    </p>
+                                Penjual Aktif EcoBrew
 
-                                    <p className="text-sm text-[#75635C] mt-1">
-                                        {seller.business_address ||
-                                            'Alamat belum tersedia'}
-                                    </p>
-
-                                </div>
-
-                            </div>
-
-                            <div className="flex items-start gap-3">
-
-                                <Clock
-                                    size={18}
-                                    className="text-[#795548] shrink-0 mt-1"
-                                />
-
-                                <div>
-
-                                    <p className="text-sm font-semibold">
-                                        Jam Operasional
-                                    </p>
-
-                                    <p className="text-sm text-[#75635C] mt-1">
-                                        {formatDays(seller.operating_days)}
-                                    </p>
-
-                                    <p className="text-sm text-[#75635C]">
-                                        {formatTime(seller.opens_at)}
-                                        {' - '}
-                                        {formatTime(seller.closes_at)}
-                                        {' WIB'}
-                                    </p>
-
-                                </div>
-
-                            </div>
+                            </span>
 
                         </div>
 
-                        <button
-                            type="button"
-                            disabled
-                            className="w-full flex items-center justify-center gap-2 border border-[#795548] rounded-xl py-3 text-sm font-semibold mt-6 opacity-50 cursor-not-allowed"
-                        >
-                            <MessageCircle size={18} />
-                            Hubungi Penjual
-                        </button>
+                    </div>
 
-                        <p className="text-xs text-[#86736A] text-center mt-2">
-                            Fitur chat belum diaktifkan.
+                    {seller.description && (
+
+                        <p className="text-sm text-[#75635C] leading-relaxed">
+                            {seller.description}
                         </p>
 
-                    </section>
+                    )}
 
-                    {/* Lokasi Pengambilan */}
-                    <section className="bg-white rounded-2xl border border-[#F0E7DF] p-5 sm:p-6">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
 
-                        <h2 className="text-lg font-bold mb-4">
-                            Lokasi Pengambilan
-                        </h2>
-
-                        {hasCoordinates && (
-                            <div className="rounded-xl overflow-hidden border border-[#E8DED5] mb-4">
-
-                                <iframe
-                                    title="Peta lokasi pengambilan ampas kopi"
-                                    src={`https://maps.google.com/maps?q=${Number(listing.pickup_latitude)},${Number(listing.pickup_longitude)}&z=15&output=embed`}
-                                    className="w-full h-64 border-0"
-                                    loading="lazy"
-                                />
-
-                            </div>
-                        )}
-
-                        <div className="flex items-start gap-2 mb-4">
+                        <div className="flex items-start gap-2.5">
 
                             <MapPin
                                 size={18}
                                 className="text-[#795548] shrink-0 mt-0.5"
                             />
 
-                            <p className="text-sm text-[#75635C]">
-                                {listing.pickup_address ||
-                                    'Alamat belum tersedia'}
-                            </p>
+                            <div>
+
+                                <p className="text-sm font-semibold mb-1">
+                                    Alamat Lengkap
+                                </p>
+
+                                <p className="text-sm text-[#75635C] leading-relaxed">
+                                    {seller.business_address ||
+                                        listing.pickup_address ||
+                                        'Alamat belum tersedia'}
+                                </p>
+
+                            </div>
 
                         </div>
 
-                        {listing.pickup_note && (
-                            <div className="bg-[#FFF8F2] rounded-xl p-4 mb-4">
+                        <div className="flex items-start gap-2.5">
+
+                            <Clock
+                                size={18}
+                                className="text-[#795548] shrink-0 mt-0.5"
+                            />
+
+                            <div>
 
                                 <p className="text-sm font-semibold mb-1">
-                                    Catatan Pengambilan
+                                    Jam Operasional Kedai
                                 </p>
 
                                 <p className="text-sm text-[#75635C]">
-                                    {listing.pickup_note}
+                                    {operatingHours}
+                                </p>
+
+                                <p className="text-xs text-[#75635C] mt-1">
+                                    {formatDays(
+                                        seller.operating_days
+                                    )}
                                 </p>
 
                             </div>
-                        )}
-
-                        {(hasCoordinates ||
-                            listing.pickup_address ||
-                            seller.business_address) && (
-
-                            <a
-                                href={mapsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-2 text-sm font-semibold text-[#795548] hover:underline"
-                            >
-                                Buka Google Maps
-                                <ArrowRight size={16} />
-                            </a>
-
-                        )}
-
-                    </section>
-
-                </div>
-
-                {/* Sidebar Permintaan Pengambilan */}
-                <aside className="w-full min-w-0 lg:sticky lg:top-5">
-
-                    <section className="bg-white border border-[#F0E7DF] rounded-2xl p-5 sm:p-6">
-
-                        <h2 className="text-lg font-bold mb-2">
-                            Permintaan Pengambilan
-                        </h2>
-
-                        <p className="text-sm text-[#75635C] leading-relaxed mb-6">
-                            Tentukan jumlah ampas kopi dan jadwal
-                            pengambilan sesuai kebutuhanmu.
-                        </p>
-
-                        <div className="bg-[#EDF3E8] rounded-xl p-4 mb-5">
-
-                            <p className="text-xs text-[#416536]">
-                                Stok yang dapat diambil
-                            </p>
-
-                            <p className="text-lg font-bold text-[#123C25]">
-                                {formatNumber(availableStock)} kg
-                            </p>
 
                         </div>
 
-                        <form
-                            onSubmit={handleRequest}
-                            className="space-y-5"
+                    </div>
+
+                    {/* Peta Lokasi */}
+                    <div>
+
+                        <div className="flex flex-wrap justify-between items-center gap-2 mb-3">
+
+                            <h3 className="text-sm font-semibold">
+                                Peta Lokasi Kedai & Area Pengambilan
+                            </h3>
+
+                            {mapsQuery && (
+
+                                <a
+                                    href={mapsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#416536] hover:underline"
+                                >
+                                    Buka Google Maps
+                                    <ArrowRight size={14} />
+                                </a>
+
+                            )}
+
+                        </div>
+
+                        {hasCoordinates ? (
+
+                            <div className="rounded-xl overflow-hidden border border-[#E8DED5]">
+
+                                <iframe
+                                    title="Peta lokasi pengambilan ampas kopi"
+                                    src={`https://maps.google.com/maps?q=${Number(latitude)},${Number(longitude)}&z=15&output=embed`}
+                                    className="w-full h-[230px] sm:h-[280px] border-0"
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer-when-downgrade"
+                                />
+
+                            </div>
+
+                        ) : (
+
+                            <div className="bg-[#F5EBDD] rounded-xl p-5 text-sm text-[#75635C] text-center">
+                                Koordinat lokasi belum tersedia.
+                            </div>
+
+                        )}
+
+                    </div>
+
+                    {/* Informasi titik pengambilan */}
+                    <div className="rounded-xl bg-[#F5EBDD] p-4 space-y-2">
+
+                        <p className="text-sm font-semibold flex items-center gap-2">
+
+                            <MapPin size={17} />
+
+                            Titik Pengambilan
+
+                        </p>
+
+                        <p className="text-sm text-[#75635C]">
+                            {listing.pickup_address ||
+                                'Belum ditentukan'}
+                        </p>
+
+                        {seller.handoff_point && (
+
+                            <p className="text-sm text-[#75635C]">
+                                {seller.handoff_point}
+                            </p>
+
+                        )}
+
+                        {listing.pickup_note && (
+
+                            <p className="text-sm text-[#75635C] border-t border-[#E8DED5] pt-2">
+                                Catatan: {listing.pickup_note}
+                            </p>
+
+                        )}
+
+                    </div>
+
+                </section>
+
+                {/* Form Permintaan Pengambilan */}
+                <section className="rounded-2xl border border-[#E8DED5] bg-[#FCF9F5] p-5 sm:p-8 shadow-sm">
+
+                    <div className="border-b border-[#E8DED5] pb-5 mb-6">
+
+                        <h2 className="text-xl sm:text-2xl font-bold mb-2">
+                            Ajukan Permintaan Pengambilan
+                        </h2>
+
+                        <p className="text-sm text-[#75635C] leading-relaxed">
+
+                            {isFree
+                                ? 'Ajukan pengambilan ampas kopi secara mandiri untuk mendukung ekosistem sirkular.'
+                                : 'Tentukan jumlah kebutuhan dan jadwal pengambilan ampas kopi dengan kontribusi sesuai listing.'}
+
+                        </p>
+
+                    </div>
+
+                    <form
+                        onSubmit={handleRequest}
+                        onChange={() => {
+                            setFormError('')
+                            setFormNotice('')
+                        }}
+                        className="space-y-6"
+                    >
+
+                        <fieldset
+                            disabled={!isAvailable}
+                            className="space-y-6 disabled:opacity-60"
                         >
 
-                            {/* Jumlah Pengambilan */}
-                            <div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
 
-                                <label
-                                    htmlFor="pickup-quantity"
-                                    className="block text-sm font-semibold mb-2"
-                                >
-                                    Jumlah Pengambilan
-                                </label>
+                                {/* Tujuan Penggunaan */}
+                                <div>
 
-                                <div className="flex items-center border border-[#E8DED5] rounded-xl px-4 py-3 gap-2">
+                                    <label
+                                        htmlFor="pickup-purpose"
+                                        className="block text-sm font-semibold mb-2"
+                                    >
+                                        Tujuan Penggunaan
+                                        <span className="text-[#A14336]">
+                                            {' '}*
+                                        </span>
+                                    </label>
+
+                                    <select
+                                        id="pickup-purpose"
+                                        value={purpose}
+                                        onChange={(event) =>
+                                            setPurpose(
+                                                event.target.value
+                                            )
+                                        }
+                                        required
+                                        disabled={
+                                            usageLoading ||
+                                            !!usageError ||
+                                            usageProfiles.length === 0
+                                        }
+                                        className={inputClass}
+                                    >
+
+                                        <option value="">
+                                            {usageLoading
+                                                ? 'Memuat tujuan penggunaan...'
+                                                : usageError
+                                                    ? 'Gagal memuat pilihan'
+                                                    : usageProfiles.length === 0
+                                                        ? 'Belum ada tujuan penggunaan aktif'
+                                                        : 'Pilih tujuan penggunaan'}
+                                        </option>
+
+                                        {usageProfiles.map((profile) => (
+                                            <option
+                                                key={profile.id}
+                                                value={profile.id}
+                                            >
+                                                {profile.name}
+                                            </option>
+                                        ))}
+
+                                    </select>
+
+                                    {usageError && (
+                                        <p className="mt-2 text-xs text-red-600" role="alert">
+                                            {usageError}
+                                        </p>
+                                    )}
+
+                                </div>
+
+                                {/* Jumlah */}
+                                <div>
+
+                                    <div className="flex flex-wrap justify-between items-center gap-1 mb-2">
+
+                                        <label
+                                            htmlFor="pickup-quantity"
+                                            className="text-sm font-semibold"
+                                        >
+                                            Jumlah yang Diminta
+                                            <span className="text-[#A14336]">
+                                                {' '}*
+                                            </span>
+                                        </label>
+
+                                        <span className="text-xs text-[#75635C]">
+                                            Maks. {formatNumber(availableStock)} kg
+                                        </span>
+
+                                    </div>
+
+                                    <div className="flex items-center gap-2 rounded-xl border border-[#E8DED5] bg-white px-4 py-3 focus-within:border-[#795548]">
+
+                                        <input
+                                            id="pickup-quantity"
+                                            type="number"
+                                            min="0.01"
+                                            max={availableStock}
+                                            step="0.01"
+                                            value={quantity}
+                                            onChange={(event) =>
+                                                setQuantity(
+                                                    event.target.value
+                                                )
+                                            }
+                                            placeholder="Masukkan jumlah"
+                                            required
+                                            className="w-full min-w-0 text-sm bg-transparent outline-none"
+                                        />
+
+                                        <span className="text-sm text-[#75635C]">
+                                            kg
+                                        </span>
+
+                                    </div>
+
+                                </div>
+
+                                {/* Tanggal */}
+                                <div>
+
+                                    <label
+                                        htmlFor="pickup-date"
+                                        className="block text-sm font-semibold mb-2"
+                                    >
+                                        Tanggal Pengambilan
+                                        <span className="text-[#A14336]">
+                                            {' '}*
+                                        </span>
+                                    </label>
 
                                     <input
-                                        id="pickup-quantity"
-                                        type="number"
-                                        min="0.01"
-                                        max={availableStock}
-                                        step="0.01"
-                                        value={quantity}
-                                        onChange={(e) =>
-                                            setQuantity(e.target.value)
+                                        id="pickup-date"
+                                        type="date"
+                                        min={today}
+                                        value={pickupDate}
+                                        onChange={(event) =>
+                                            setPickupDate(
+                                                event.target.value
+                                            )
                                         }
-                                        placeholder="Masukkan jumlah"
                                         required
-                                        className="w-full min-w-0 text-sm outline-none"
+                                        className={inputClass}
                                     />
 
-                                    <span className="text-sm text-[#86736A]">
-                                        kg
+                                </div>
+
+                                {/* Waktu */}
+                                <div>
+
+                                    <label
+                                        htmlFor="pickup-time"
+                                        className="block text-sm font-semibold mb-2"
+                                    >
+                                        Preferensi Waktu
+                                        <span className="text-[#A14336]">
+                                            {' '}*
+                                        </span>
+                                    </label>
+
+                                    <input
+                                        id="pickup-time"
+                                        type="time"
+                                        min={
+                                            listing.pickup_time_from
+                                                ? formatTime(
+                                                    listing.pickup_time_from
+                                                )
+                                                : undefined
+                                        }
+                                        max={
+                                            listing.pickup_time_to
+                                                ? formatTime(
+                                                    listing.pickup_time_to
+                                                )
+                                                : undefined
+                                        }
+                                        value={pickupTime}
+                                        onChange={(event) =>
+                                            setPickupTime(
+                                                event.target.value
+                                            )
+                                        }
+                                        required
+                                        className={inputClass}
+                                    />
+
+                                </div>
+
+                            </div>
+
+                            {/* Informasi Jadwal */}
+                            <div className="flex items-start gap-3 rounded-xl bg-[#F5EBDD] p-4">
+
+                                <CalendarDays
+                                    size={20}
+                                    className="text-[#795548] shrink-0"
+                                />
+
+                                <div className="space-y-1">
+
+                                    <p className="text-sm font-semibold">
+                                        Jadwal Pengambilan Penjual
+                                    </p>
+
+                                    <p className="text-xs text-[#75635C]">
+                                        {formatDays(
+                                            listing.pickup_days
+                                        )}
+                                    </p>
+
+                                    <p className="text-xs text-[#75635C]">
+                                        {pickupSchedule}
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+                            {/* Catatan */}
+                            <div>
+
+                                <div className="flex justify-between gap-2 mb-2">
+
+                                    <label
+                                        htmlFor="pickup-notes"
+                                        className="text-sm font-semibold"
+                                    >
+                                        Catatan Tambahan untuk Penjual
+                                    </label>
+
+                                    <span className="text-xs text-[#86736A] shrink-0">
+                                        {notes.length}/500
                                     </span>
 
                                 </div>
-
-                            </div>
-
-                            {/* Tanggal */}
-                            <div>
-
-                                <label
-                                    htmlFor="pickup-date"
-                                    className="block text-sm font-semibold mb-2"
-                                >
-                                    Tanggal Pengambilan
-                                </label>
-
-                                <input
-                                    id="pickup-date"
-                                    type="date"
-                                    min={today}
-                                    value={pickupDate}
-                                    onChange={(e) =>
-                                        setPickupDate(e.target.value)
-                                    }
-                                    required
-                                    className="w-full min-w-0 border border-[#E8DED5] rounded-xl px-4 py-3 text-sm outline-none"
-                                />
-
-                            </div>
-
-                            {/* Jam */}
-                            <div>
-
-                                <label
-                                    htmlFor="pickup-time"
-                                    className="block text-sm font-semibold mb-2"
-                                >
-                                    Jam Pengambilan
-                                </label>
-
-                                <input
-                                    id="pickup-time"
-                                    type="time"
-                                    min={listing.pickup_time_from
-                                        ? formatTime(listing.pickup_time_from)
-                                        : undefined}
-                                    max={listing.pickup_time_to
-                                        ? formatTime(listing.pickup_time_to)
-                                        : undefined}
-                                    value={pickupTime}
-                                    onChange={(e) =>
-                                        setPickupTime(e.target.value)
-                                    }
-                                    required
-                                    className="w-full min-w-0 border border-[#E8DED5] rounded-xl px-4 py-3 text-sm outline-none"
-                                />
-
-                                <div className="bg-[#FFF8F2] rounded-lg p-3 mt-2 text-xs text-[#75635C] space-y-1">
-
-                                    <p>
-                                        Hari: {formatDays(listing.pickup_days)}
-                                    </p>
-
-                                    <p>
-                                        Jam: {formatTime(listing.pickup_time_from)}
-                                        {' - '}
-                                        {formatTime(listing.pickup_time_to)}
-                                        {' WIB'}
-                                    </p>
-
-                                </div>
-
-                            </div>
-
-                            {/* Catatan Buyer */}
-                            <div>
-
-                                <label
-                                    htmlFor="pickup-notes"
-                                    className="block text-sm font-semibold mb-2"
-                                >
-                                    Catatan Tambahan (Opsional)
-                                </label>
 
                                 <textarea
                                     id="pickup-notes"
-                                    rows={3}
+                                    rows={4}
                                     maxLength={500}
                                     value={notes}
-                                    onChange={(e) =>
-                                        setNotes(e.target.value)
+                                    onChange={(event) =>
+                                        setNotes(
+                                            event.target.value
+                                        )
                                     }
-                                    placeholder="Tambahkan catatan untuk penjual..."
-                                    className="w-full border border-[#E8DED5] rounded-xl px-4 py-3 text-sm outline-none resize-y"
+                                    placeholder="Contoh: Saya akan membawa ember bertutup sendiri dari rumah."
+                                    className={`${inputClass} resize-y`}
                                 />
 
                             </div>
 
-                            {/* Ringkasan Biaya */}
-                            <div className="bg-[#FFF8F2] rounded-xl p-4 space-y-3">
+                        </fieldset>
 
-                                <h3 className="text-sm font-bold">
-                                    Ringkasan Pengambilan
-                                </h3>
+                        {/* Ringkasan Kontribusi */}
+                        <div className="rounded-xl bg-[#F5EBDD] p-4 sm:p-5 space-y-3">
 
-                                <div className="flex justify-between gap-3 text-sm">
+                            <h3 className="text-sm font-bold">
+                                Ringkasan Pengambilan
+                            </h3>
 
-                                    <span className="text-[#75635C]">
-                                        Jumlah
-                                    </span>
+                            <div className="flex justify-between gap-3 text-sm">
 
-                                    <span className="font-medium">
-                                        {formatNumber(quantity)} kg
-                                    </span>
+                                <span className="text-[#75635C]">
+                                    Jumlah Pengambilan
+                                </span>
 
-                                </div>
-
-                                <div className="flex justify-between gap-3 text-sm">
-
-                                    <span className="text-[#75635C]">
-                                        Biaya per kg
-                                    </span>
-
-                                    <span className="font-medium">
-                                        {isFree
-                                            ? 'Gratis'
-                                            : formatCurrency(pricePerKg)}
-                                    </span>
-
-                                </div>
-
-                                <div className="border-t border-[#E8DED5] pt-3 flex justify-between items-center gap-3">
-
-                                    <span className="text-sm font-semibold">
-                                        Total Estimasi
-                                    </span>
-
-                                    <span className="text-lg font-bold text-[#361F1A]">
-                                        {formatCurrency(totalPrice)}
-                                    </span>
-
-                                </div>
+                                <span className="font-semibold">
+                                    {formatNumber(quantity)} kg
+                                </span>
 
                             </div>
 
-                            {formError && (
-                                <p
-                                    role="alert"
-                                    className="bg-red-50 text-red-700 rounded-xl p-3 text-sm"
-                                >
-                                    {formError}
-                                </p>
-                            )}
+                            <div className="flex justify-between gap-3 text-sm">
 
-                            {formNotice && (
-                                <p
-                                    role="status"
-                                    className="bg-[#FFF3E8] text-[#795548] rounded-xl p-3 text-sm"
-                                >
-                                    {formNotice}
-                                </p>
-                            )}
+                                <span className="text-[#75635C]">
+                                    Kontribusi per kg
+                                </span>
 
-                            {/* Ajukan Permintaan */}
+                                <span className="font-semibold">
+                                    {isFree
+                                        ? 'Gratis'
+                                        : formatCurrency(pricePerKg)}
+                                </span>
+
+                            </div>
+
+                            <div className="flex items-center justify-between gap-3 border-t border-[#DFD1C4] pt-3">
+
+                                <span className="text-sm font-semibold">
+                                    Total Estimasi Kontribusi
+                                </span>
+
+                                <span className="text-xl font-bold text-[#21472B]">
+                                    {formatCurrency(totalPrice)}
+                                </span>
+
+                            </div>
+
+                        </div>
+
+                        {formError && (
+
+                            <div
+                                role="alert"
+                                className="flex items-start gap-2 bg-red-50 text-red-700 rounded-xl p-4 text-sm"
+                            >
+
+                                <AlertCircle
+                                    size={18}
+                                    className="shrink-0"
+                                />
+
+                                {formError}
+
+                            </div>
+
+                        )}
+
+                        {formNotice && (
+
+                            <div
+                                role="status"
+                                className="bg-[#F5EBDD] text-[#795548] rounded-xl p-4 text-sm"
+                            >
+                                {formNotice}
+                            </div>
+
+                        )}
+
+                        {!isAvailable && (
+
+                            <div className="bg-red-50 text-red-700 rounded-xl p-4 text-sm">
+                                Stok ampas kopi sedang tidak tersedia.
+                            </div>
+
+                        )}
+
+                        {/* Tombol Aksi */}
+                        <div className="flex flex-col sm:flex-row gap-3">
+
                             <button
                                 type="submit"
                                 disabled={
-                                    !listing.is_available ||
-                                    availableStock <= 0
+                                    !isAvailable ||
+                                    submitting ||
+                                    usageLoading ||
+                                    !!usageError ||
+                                    usageProfiles.length === 0
                                 }
-                                className="w-full flex items-center justify-center gap-2 bg-[#361F1A] hover:bg-[#4E342E] text-white rounded-xl py-3.5 text-sm font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="flex-1 flex items-center justify-center gap-2 bg-[#361F1A] hover:bg-[#4E342E] text-white px-5 py-3.5 rounded-xl font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                {availableStock > 0 && listing.is_available
-                                    ? 'Ajukan Permintaan'
-                                    : 'Stok Tidak Tersedia'}
 
-                                <ArrowRight size={17} />
+                                {submitting
+                                    ? <LoaderCircle size={17} className="animate-spin" />
+                                    : <Send size={17} />
+                                }
+
+                                {submitting
+                                    ? 'Mengirim Permintaan...'
+                                    : isAvailable
+                                        ? 'Ajukan Permintaan Pengambilan'
+                                        : 'Stok Tidak Tersedia'}
 
                             </button>
 
-                        </form>
+                            <Link
+                                to="/buyer"
+                                className="inline-flex items-center justify-center gap-2 bg-[#EDE4D8] hover:bg-[#E3D5C6] rounded-xl px-5 py-3.5 text-sm font-semibold transition-colors"
+                            >
 
-                    </section>
+                                <ArrowLeft size={17} />
 
-                </aside>
+                                Kembali ke Beranda
+
+                            </Link>
+
+                        </div>
+
+                    </form>
+
+                </section>
 
             </div>
 
-        </div>
+        </main>
     )
 }

@@ -1,7 +1,9 @@
+
 <?php
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\V1\AdminSellerApprovalController;
 use App\Http\Controllers\Api\V1\SellerListingController;
@@ -10,10 +12,14 @@ use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AdminListingController;
 use App\Http\Controllers\Api\V1\SellerListingImageController;
 use App\Http\Controllers\Api\V1\BuyerListingController;
+use App\Http\Controllers\Api\V1\BuyerOrderController;
+use App\Http\Controllers\Api\V1\UsageProfileController;
 
+// Informasi pengguna yang sedang login
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
+
 
 /**
  * API v1 EcoBrew - Informasi akun login.
@@ -21,8 +27,11 @@ Route::get('/user', function (Request $request) {
 Route::prefix('v1')
     ->middleware('auth:sanctum')
     ->group(function () {
+
         Route::get('/me', [AuthController::class, 'me']);
+
     });
+
 
 /**
  * API v1 EcoBrew - Admin.
@@ -78,7 +87,9 @@ Route::prefix('v1/admin')
             '/sellers/{id}/reject',
             [AdminSellerApprovalController::class, 'reject']
         );
+
     });
+
 
 /**
  * API v1 EcoBrew - Pengelolaan Listing Penjual.
@@ -127,10 +138,13 @@ Route::prefix('v1/seller')
         Route::delete(
             '/listings/{id}/images/{imageId}',
             [SellerListingImageController::class, 'destroy']
-        )->whereNumber('id')
-        ->whereNumber('imageId');
+        )
+            ->whereNumber('id')
+            ->whereNumber('imageId');
 
     });
+
+
 
 /**
  * API v1 EcoBrew - Marketplace Buyer.
@@ -149,6 +163,18 @@ Route::prefix('v1')
         Route::get(
             '/listings/{id}',
             [BuyerListingController::class, 'show']
+        )->whereNumber('id');
+
+        // Daftar tujuan penggunaan ampas kopi
+        Route::get(
+            '/usage-profiles',
+            [UsageProfileController::class, 'index']
+        );
+
+        // Mengajukan permintaan pengambilan ampas kopi
+        Route::post(
+            '/listings/{id}/orders',
+            [BuyerOrderController::class, 'store']
         )->whereNumber('id');
 
     });
