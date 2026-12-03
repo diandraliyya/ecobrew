@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import {
     ArrowLeft,
     ArrowRight,
@@ -143,8 +143,163 @@ function SpecificationItem({
     )
 }
 
+// Informasi ini adalah snapshot dari hasil rekomendasi backend,
+// bukan skor yang dihitung ulang pada halaman detail.
+const recommendationWeights = [
+    ['purity', 'Kemurnian', 30],
+    ['moisture', 'Kelembapan', 25],
+    ['freshness', 'Kesegaran', 20],
+    ['distance', 'Jarak lokasi', 15],
+    ['quantity', 'Volume', 10],
+]
+
+const recommendationReasons = {
+    WITHIN_RADIUS: 'Berada dalam radius pencarian.',
+    WITHIN_AGE_LIMIT: 'Usia batch memenuhi batas kesegaran saat pencarian.',
+    PURITY_MATCH: 'Kemurnian sesuai atau dapat diterima menurut kriteria.',
+    PURITY_MISMATCH: 'Kemurnian kurang sesuai dengan kriteria.',
+    MOISTURE_MATCH: 'Kondisi kelembapan sesuai kebutuhan.',
+    MOISTURE_MISMATCH: 'Kondisi kelembapan berbeda dari kebutuhan.',
+    ENOUGH_QUANTITY: 'Stok batch mencukupi kebutuhan saat pencarian.',
+    INSUFFICIENT_QUANTITY: 'Stok batch belum mencukupi kebutuhan saat pencarian.',
+}
+
+const warningReasons = new Set([
+    'PURITY_MISMATCH', 'MOISTURE_MISMATCH', 'INSUFFICIENT_QUANTITY',
+])
+
+function snapshotNumber(value) {
+    if (value == null || String(value).trim() === '') return null
+    const number = Number(value)
+    return Number.isFinite(number) && number >= 0 ? number : null
+}
+
+function formatDistance(value) {
+    return Number(value).toLocaleString('id-ID', { maximumFractionDigits: 3 })
+}
+
+function RecommendationSummary({ batch }) {
+    if (!batch) return null
+
+    const score = snapshotNumber(batch.score_percentage)
+    const distance = snapshotNumber(batch.distance_km)
+    const radius = snapshotNumber(batch.radius_km)
+    const age = snapshotNumber(batch.age_days)
+    const reasonCodes = Array.isArray(batch.reason_codes)
+        ? [...new Set(batch.reason_codes)].filter(code => Object.hasOwn(recommendationReasons, code))
+        : []
+    const breakdown = recommendationWeights.flatMap(([key, label, weight]) => {
+        const raw = snapshotNumber(batch.score_breakdown?.[key])
+        return raw !== null && raw <= 1 ? [{ key, label, weight, raw }] : []
+    })
+
+    if (score === null || score > 100) return null
+
+    return (
+        <section className="rounded-2xl border border-[#D5E1CD] bg-[#EDF2E7] p-4 sm:p-6 space-y-4">
+            <div className="flex items-start gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#143C20] text-white">
+                    <Leaf size={23} />
+                </div>
+                <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-[#315B36]">
+                        Skor Kompatibilitas {formatNumber(score)}%
+                        {batch.match_label ? ` · ${batch.match_label}` : ''}
+                    </p>
+                    <h2 className="mt-1 text-lg sm:text-xl font-bold text-[#361F1A]">
+                        Alasan Rekomendasi Sistem
+                    </h2>
+                    {batch.usage_profile_name && (
+                        <p className="mt-1 text-sm text-[#456448]">
+                            Tujuan pencarian: {batch.usage_profile_name}
+                        </p>
+                    )}
+                    <p className="mt-1 text-xs text-[#456448]">
+                        Batch #{batch.listing_batch_id}
+                        {age !== null ? ` · Usia saat pencarian: ${formatNumber(age)} hari` : ''}
+                    </p>
+                </div>
+            </div>
+
+            {reasonCodes.length > 0 && (
+                <ul className="space-y-2 text-sm text-[#456448]">
+                    {reasonCodes.map(code => (
+                        <li key={code} className="flex items-start gap-2">
+                            {warningReasons.has(code) ? (
+                                <AlertCircle size={16} className="mt-0.5 shrink-0 text-[#98602F]" />
+                            ) : (
+                                <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-[#416536]" />
+                            )}
+                            <span>{recommendationReasons[code]}</span>
+                        </li>
+                    ))}
+                </ul>
+            )}
+
+            {distance !== null && (
+                <p className="flex items-start gap-2 text-sm font-medium text-[#315B36]">
+                    <MapPin size={16} className="mt-0.5 shrink-0" />
+                    <span>
+                        Jarak Buyer ke titik pengambilan: {formatDistance(distance)} km
+                        {radius !== null ? ` (radius ${formatDistance(radius)} km)` : ''}.
+                        {' '}Jarak garis lurus Haversine.
+                    </span>
+                </p>
+            )}
+
+            {breakdown.length > 0 && (
+                <div className="border-t border-[#D5E1CD] pt-4 space-y-3">
+                    <h3 className="text-sm font-semibold text-[#361F1A]">Rincian perhitungan skor</h3>
+                    {breakdown.map(({ key, label, weight, raw }) => (
+                        <div key={key} className="grid grid-cols-[minmax(80px,105px)_1fr_auto] items-center gap-2 text-xs text-[#456448]">
+                            <span>{label}</span>
+                            <div className="h-2 overflow-hidden rounded-full bg-[#DCE5D6]">
+                                <div className="h-full rounded-full bg-[#648B51]" style={{ width: `${raw * 100}%` }} />
+                            </div>
+                            <span className="min-w-[62px] text-right tabular-nums">{formatNumber(raw * weight)} / {weight}</span>
+                        </div>
+                    ))}
+                    <p className="text-xs text-[#456448]">
+                        Komponen dibulatkan; skor akhir mengikuti backend.
+                    </p>
+                </div>
+            )}
+
+            <p className="border-t border-[#D5E1CD] pt-3 text-xs leading-relaxed text-[#456448]">
+                Skor, jarak, dan alasan mengikuti hasil pencarian terakhir, bukan kondisi real-time atau jaminan keamanan bahan.
+                Jika lokasi, tujuan, atau volume berubah, hitung ulang rekomendasi.
+            </p>
+        </section>
+    )
+}
+
 export default function BuyerDetailListingPage() {
     const { id } = useParams()
+    const routeLocation = useLocation()
+    const candidate = routeLocation.state?.recommendedBatch
+
+    // Gunakan batch hanya jika berasal dari listing yang sedang dibuka.
+    const recommendedBatchId =
+        Number(candidate?.listing_id) === Number(id) &&
+        Number.isSafeInteger(Number(candidate?.listing_batch_id)) &&
+        Number(candidate?.listing_batch_id) > 0
+            ? Number(candidate.listing_batch_id)
+            : null
+
+    const recommendedBatch = recommendedBatchId !== null
+        ? candidate
+        : null
+
+    const initialPurpose = recommendedBatch?.usage_profile_id
+        ? String(recommendedBatch.usage_profile_id)
+        : ''
+
+    const initialQuantity = Number(recommendedBatch?.requested_quantity_kg) > 0
+        ? String(recommendedBatch.requested_quantity_kg)
+        : ''
+
+    // Stok batch pada saat rekomendasi, bukan stok live.
+    const [reservedInSession, setReservedInSession] = useState(0)
 
     const [listing, setListing] = useState(null)
     const [loading, setLoading] = useState(true)
@@ -179,8 +334,8 @@ export default function BuyerDetailListingPage() {
 
             setActiveImage(0)
             setFailedImages([])
-            setPurpose('')
-            setQuantity('')
+            setPurpose(initialPurpose)
+            setQuantity(initialQuantity)
             setPickupDate('')
             setPickupTime('')
             setNotes('')
@@ -236,7 +391,11 @@ export default function BuyerDetailListingPage() {
             cancelled = true
         }
 
-    }, [id, retry])
+    }, [id, retry, routeLocation.key, initialPurpose, initialQuantity])
+
+    useEffect(() => {
+        setReservedInSession(0)
+    }, [id, routeLocation.key])
 
     // Mengambil daftar tujuan penggunaan dari database.
     useEffect(() => {
@@ -361,8 +520,14 @@ export default function BuyerDetailListingPage() {
     const isFree =
         listing.contribution_scheme === 'free'
 
-    const availableStock =
-        Number(listing.available_quantity_kg || 0)
+    const listingStock = Math.max(0, Number(listing.available_quantity_kg || 0))
+    const batchSnapshot = Number(recommendedBatch?.available_kg)
+
+    // Jangan tampilkan stok gabungan listing sebagai stok satu batch.
+    // API detail belum menyediakan stok live per batch.
+    const availableStock = recommendedBatch && Number.isFinite(batchSnapshot)
+        ? Math.min(listingStock, Math.max(0, Number((batchSnapshot - reservedInSession).toFixed(2))))
+        : listingStock
 
     const pricePerKg =
         Number(listing.price_per_kg || 0)
@@ -545,6 +710,7 @@ export default function BuyerDetailListingPage() {
             setSubmitting(true)
 
             const response = await createBuyerOrder(id, {
+                ...(recommendedBatchId !== null ? { listing_batch_id: recommendedBatchId } : {}),
                 usage_profile_id: Number(purpose),
                 requested_quantity_kg: requestedQuantity,
                 requested_pickup_date: pickupDate,
@@ -554,9 +720,29 @@ export default function BuyerDetailListingPage() {
             })
 
             setFormNotice(
-                response?.message ||
-                'Permintaan pengambilan berhasil diajukan.'
+                (response?.message || 'Permintaan pengambilan berhasil diajukan.') +
+                (response?.data?.request_code ? ` Kode: ${response.data.request_code}.` : '')
             )
+
+            if (recommendedBatchId !== null) {
+                setReservedInSession((prev) => prev + requestedQuantity)
+            }
+
+            // Kurangi stok lokal setelah server berhasil menyimpan pesanan.
+            // Ambil ulang stok total listing; kegagalan refresh tidak membatalkan pesanan.
+            setListing((previous) => previous ? {
+                ...previous,
+                available_quantity_kg: Math.max(0, Number((Number(previous.available_quantity_kg || 0) - requestedQuantity).toFixed(2))),
+            } : previous)
+
+            try {
+                const latest = await getBuyerListingDetail(id)
+                if (latest?.data && Number(latest.data.id) === Number(id)) {
+                    setListing(latest.data)
+                }
+            } catch {
+                // Pesanan sudah berhasil. Stok tetap diperiksa server pada pengajuan berikutnya.
+            }
 
             setPurpose('')
             setQuantity('')
@@ -872,6 +1058,9 @@ export default function BuyerDetailListingPage() {
 
                 </section>
 
+                {/* Tampilkan skor hanya saat listing dibuka dari hasil rekomendasi. */}
+                <RecommendationSummary batch={recommendedBatch} />
+
                 {/* Spesifikasi dan Ketersediaan */}
                 <section>
 
@@ -891,10 +1080,19 @@ export default function BuyerDetailListingPage() {
 
                         <SpecificationItem
                             icon={Package}
-                            label="Jumlah Tersedia"
-                            value={`${formatNumber(availableStock)} kg`}
+                            label="Jumlah Tersedia (Total Listing)"
+                            value={`${formatNumber(listingStock)} kg`}
                             iconColor="bg-[#FFD8CC] text-[#795548]"
                         />
+
+                        {recommendedBatch && snapshotNumber(recommendedBatch.available_kg) !== null && (
+                            <SpecificationItem
+                                icon={Package}
+                                label={`Stok Batch #${recommendedBatchId} Saat Rekomendasi`}
+                                value={`${formatNumber(recommendedBatch.available_kg)} kg`}
+                                iconColor="bg-[#C6E8C8] text-[#21472B]"
+                            />
+                        )}
 
                         <SpecificationItem
                             icon={Layers}
@@ -918,9 +1116,9 @@ export default function BuyerDetailListingPage() {
 
                         <SpecificationItem
                             icon={CalendarDays}
-                            label="Tanggal Pengumpulan"
+                            label={recommendedBatch ? 'Tanggal Pengumpulan Batch Rekomendasi' : 'Tanggal Pengumpulan Batch Terbaru'}
                             value={formatDate(
-                                listing.collected_on
+                                recommendedBatch ? recommendedBatch.collected_on : listing.collected_on
                             )}
                         />
 
@@ -1065,6 +1263,19 @@ export default function BuyerDetailListingPage() {
 
                         </div>
 
+                        {recommendedBatch && snapshotNumber(recommendedBatch.distance_km) !== null && (
+                            <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-[#416536]">
+                                <MapPin size={16} />
+                                <span>
+                                    Jarak dari Buyer: {formatDistance(recommendedBatch.distance_km)} km
+                                    {snapshotNumber(recommendedBatch.radius_km) !== null
+                                        ? ` · Radius ${formatDistance(recommendedBatch.radius_km)} km`
+                                        : ''}
+                                </span>
+                                <span className="font-normal text-[#75635C]">(garis lurus, saat rekomendasi)</span>
+                            </div>
+                        )}
+
                         {hasCoordinates ? (
 
                             <div className="rounded-xl overflow-hidden border border-[#E8DED5]">
@@ -1144,6 +1355,25 @@ export default function BuyerDetailListingPage() {
 
                     </div>
 
+                    {recommendedBatch && (
+                        <div className="mb-6 rounded-xl border border-[#D7E7D1] bg-[#EAF3E7] p-4 text-sm text-[#315B36] space-y-2">
+                            <p className="flex items-center gap-2 font-semibold">
+                                <CheckCircle2 size={17} />
+                                Batch dari Hasil Rekomendasi
+                            </p>
+                            <p>Batch #{recommendedBatchId} · Dikumpulkan {formatDate(recommendedBatch.collected_on)}</p>
+                            <p>Stok batch saat rekomendasi: {formatNumber(recommendedBatch.available_kg)} kg.</p>
+                            <p className="text-xs leading-relaxed">
+                                Tujuan dan volume terisi dari kriteria pencarian. Stok batch belum diperbarui secara langsung;
+                                server akan memeriksa kembali batch saat pesanan dikirim, tanpa menggantinya dengan batch lain.
+                                Jika tujuan atau kebutuhan berubah, hitung ulang rekomendasi agar skor kembali sesuai.
+                            </p>
+                            <Link to="/buyer/recommendations" className="inline-flex text-xs font-semibold underline">
+                                Hitung ulang rekomendasi
+                            </Link>
+                        </div>
+                    )}
+
                     <form
                         onSubmit={handleRequest}
                         onChange={() => {
@@ -1154,7 +1384,7 @@ export default function BuyerDetailListingPage() {
                     >
 
                         <fieldset
-                            disabled={!isAvailable}
+                            disabled={!isAvailable || submitting}
                             className="space-y-6 disabled:opacity-60"
                         >
 
@@ -1235,7 +1465,7 @@ export default function BuyerDetailListingPage() {
                                         </label>
 
                                         <span className="text-xs text-[#75635C]">
-                                            Maks. {formatNumber(availableStock)} kg
+                                            {recommendedBatch ? 'Maks. sementara' : 'Maks.'} {formatNumber(availableStock)} kg
                                         </span>
 
                                     </div>
@@ -1476,6 +1706,9 @@ export default function BuyerDetailListingPage() {
                                 className="bg-[#F5EBDD] text-[#795548] rounded-xl p-4 text-sm"
                             >
                                 {formNotice}
+                                <Link to="/buyer/orders" className="block mt-2 font-semibold underline">
+                                    Lihat Pesanan Saya
+                                </Link>
                             </div>
 
                         )}

@@ -14,6 +14,9 @@ use App\Http\Controllers\Api\V1\SellerListingImageController;
 use App\Http\Controllers\Api\V1\BuyerListingController;
 use App\Http\Controllers\Api\V1\BuyerOrderController;
 use App\Http\Controllers\Api\V1\UsageProfileController;
+use App\Http\Controllers\Api\V1\BuyerLocationController;
+use App\Http\Controllers\Api\V1\RecommendationController;
+use App\Http\Controllers\Api\V1\BuyerProfileController;
 
 // Informasi pengguna yang sedang login
 Route::get('/user', function (Request $request) {
@@ -145,13 +148,18 @@ Route::prefix('v1/seller')
     });
 
 
-
 /**
  * API v1 EcoBrew - Marketplace Buyer.
  */
 Route::prefix('v1')
     ->middleware('auth:sanctum')
     ->group(function () {
+
+        // Mengambil daftar pesanan milik Buyer
+        Route::get(
+            '/orders',
+            [BuyerOrderController::class, 'index']
+        );
 
         // Beranda Buyer - Daftar ampas kopi tersedia
         Route::get(
@@ -176,5 +184,46 @@ Route::prefix('v1')
             '/listings/{id}/orders',
             [BuyerOrderController::class, 'store']
         )->whereNumber('id');
+
+        // Rekomendasi berdasarkan koordinat
+        // dan kriteria kebutuhan Buyer
+        Route::post(
+            '/recommendations',
+            [RecommendationController::class, 'store']
+        );
+
+    });
+
+
+/**
+ * API v1 EcoBrew - Lokasi dan Profil Buyer.
+ */
+Route::prefix('v1/buyer')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+
+        // Mengambil koordinat lokasi Buyer
+        Route::get(
+            '/location',
+            [BuyerLocationController::class, 'show']
+        );
+
+        // Menyimpan koordinat lokasi Buyer
+        Route::put(
+            '/location',
+            [BuyerLocationController::class, 'update']
+        );
+
+        // Mengambil profil dan statistik Buyer
+        Route::get(
+            '/profile',
+            [BuyerProfileController::class, 'show']
+        );
+
+        // Memperbarui informasi profil Buyer
+        Route::put(
+            '/profile',
+            [BuyerProfileController::class, 'update']
+        );
 
     });

@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from 'react'
 import { AuthContext } from './AuthContext'
 import api from '../services/api'
@@ -52,6 +53,26 @@ function AuthProvider({ children }) {
     return loggedInUser
   }
 
+  // Sinkronisasi nama Buyer setelah Edit Profil berhasil
+  function syncBuyerProfile(updatedProfile) {
+    setUser((previousUser) => {
+      if (
+        !previousUser ||
+        previousUser.role !== 'buyer' ||
+        !updatedProfile ||
+        String(previousUser.id) !== String(updatedProfile.id) ||
+        typeof updatedProfile.name !== 'string'
+      ) {
+        return previousUser
+      }
+
+      return {
+        ...previousUser,
+        name: updatedProfile.name,
+      }
+    })
+  }
+
   // Logout dan menghapus session Laravel
   async function logout() {
     await api.post('/logout')
@@ -66,6 +87,7 @@ function AuthProvider({ children }) {
         loading,
         login,
         logout,
+        syncBuyerProfile,
       }}
     >
       {children}
