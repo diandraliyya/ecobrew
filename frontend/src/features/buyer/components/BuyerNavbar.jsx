@@ -8,6 +8,7 @@ import {
     Home,
     Sparkles,
     ShoppingBag,
+    MessageSquare,
 } from 'lucide-react'
 
 import { useAuth } from '../../../context/AuthContext'
@@ -30,6 +31,11 @@ const navigation = [
         label: 'Pesanan',
         path: '/buyer/orders',
         icon: ShoppingBag,
+    },
+    {
+        label: 'Chat',
+        path: '/buyer/chat',
+        icon: MessageSquare,
     },
     {
         label: 'Profil',
@@ -136,7 +142,7 @@ export default function BuyerNavbar() {
 
     return (
         <>
-            <header className="w-full bg-[#FFF8F2] text-[#361F1A]">
+            <header className="w-full bg-ecobrew-bg text-ecobrew-primary">
 
                 <div className="max-w-[1560px] mx-auto px-4 lg:px-10 py-3 lg:py-4">
 
@@ -170,7 +176,7 @@ export default function BuyerNavbar() {
                                     className={({ isActive }) =>
                                         `px-4 xl:px-5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors ${
                                             isActive
-                                                ? 'bg-[#4E342E] text-white'
+                                                ? 'bg-ecobrew-brown text-white'
                                                 : 'text-[#594843] hover:bg-[#EADFD3]'
                                         }`
                                     }
@@ -203,7 +209,7 @@ export default function BuyerNavbar() {
                             >
                                 <div className="text-right min-w-0">
 
-                                    <p className="text-sm font-semibold max-w-[120px] truncate">
+                                    <p className="text-sm font-semibold max-w-30 truncate">
                                         {user?.name || 'Pembeli EcoBrew'}
                                     </p>
 
@@ -213,7 +219,7 @@ export default function BuyerNavbar() {
 
                                 </div>
 
-                                <div className="w-10 h-10 rounded-full bg-[#361F1A] text-white flex items-center justify-center shrink-0">
+                                <div className="w-10 h-10 rounded-full bg-ecobrew-primary text-white flex items-center justify-center shrink-0">
                                     {renderAvatar(20)}
                                 </div>
                             </Link>
@@ -230,7 +236,7 @@ export default function BuyerNavbar() {
                                 disabled={loggingOut}
                                 title="Keluar"
                                 aria-label="Keluar"
-                                className="w-9 h-9 flex items-center justify-center rounded-lg text-[#361F1A] hover:bg-[#EADFD3] transition-colors cursor-pointer disabled:opacity-50"
+                                className="w-9 h-9 flex items-center justify-center rounded-lg text-ecobrew-primary hover:bg-[#EADFD3] transition-colors cursor-pointer disabled:opacity-50"
                             >
                                 <LogOut size={20} />
                             </button>
@@ -240,7 +246,7 @@ export default function BuyerNavbar() {
                                 to="/buyer/profile"
                                 onClick={() => setMenuOpen(false)}
                                 aria-label="Buka profil"
-                                className="w-9 h-9 rounded-full bg-[#361F1A] text-white flex items-center justify-center"
+                                className="w-9 h-9 rounded-full bg-ecobrew-primary text-white flex items-center justify-center"
                             >
                                 {renderAvatar(18)}
                             </Link>
@@ -281,7 +287,7 @@ export default function BuyerNavbar() {
                             {/* Informasi Akun */}
                             <div className="flex items-center gap-3 px-3 py-3 mb-2 bg-[#FAF0E3] rounded-xl">
 
-                                <div className="w-10 h-10 rounded-full bg-[#361F1A] text-white flex items-center justify-center shrink-0">
+                                <div className="w-10 h-10 rounded-full bg-ecobrew-primary text-white flex items-center justify-center shrink-0">
                                     {renderAvatar(20)}
                                 </div>
 
@@ -316,7 +322,7 @@ export default function BuyerNavbar() {
                                             className={({ isActive }) =>
                                                 `flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
                                                     isActive
-                                                        ? 'bg-[#4E342E] text-white'
+                                                        ? 'bg-ecobrew-brown text-white'
                                                         : 'text-[#594843] hover:bg-[#FAF0E3]'
                                                 }`
                                             }

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     ShoppingBag, Package, CalendarDays, Clock, MapPin, Store, Leaf,
     LoaderCircle, AlertCircle, RefreshCw, ChevronLeft, ChevronRight,
-    ClipboardList, Coffee, MessageSquare, CheckCircle2,
+    ClipboardList, Coffee, MessageSquare, MessageCircle, CheckCircle2,
 } from 'lucide-react'
 import { getBuyerOrders } from '../../../api/buyer'
+import { startBuyerConversation } from '../../../api/buyerChat'
 
 const filters = [
     { label: 'Semua', value: '' },
@@ -68,14 +69,17 @@ function InfoItem({ icon: Icon, label, value }) {
             </div>
             <div className="min-w-0">
                 <p className="text-xs text-[#86736A] mb-1">{label}</p>
-                <p className="text-sm font-semibold text-[#361F1A] break-words">{value || '-'}</p>
+                <p className="text-sm font-semibold text-ecobrew-primary wrap-break-word">{value || '-'}</p>
             </div>
         </div>
     )
 }
 
 function OrderCard({ order }) {
+    const navigate = useNavigate()
     const [imageError, setImageError] = useState(false)
+    const [startingChat, setStartingChat] = useState(false)
+    const [chatError, setChatError] = useState('')
     const listing = order.listing || {}
     const seller = listing.seller || {}
     const usage = order.usage_profile || {}
@@ -86,12 +90,41 @@ function OrderCard({ order }) {
     const confirmedEnd = order.confirmed_end_at ? formatDateTime(order.confirmed_end_at) : null
     const pickupLocation = order.confirmed_handoff_point || listing.pickup_address || 'Lokasi belum ditentukan'
 
+    async function handleStartChat() {
+        if (!listing.id || !seller.id || startingChat) return
+
+        setStartingChat(true)
+        setChatError('')
+
+        try {
+            // Backend mengidentifikasi Seller dari listing_id, bukan dari input Seller ID.
+            // Jika percakapan sudah ada, backend mengembalikan percakapan yang sama.
+            const conversation = await startBuyerConversation(listing.id)
+            const conversationId = conversation?.id ?? conversation?.conversation?.id
+
+            if (!conversationId) {
+                throw new Error('ID percakapan tidak ditemukan dari server.')
+            }
+
+            navigate(`/buyer/chat?conversation=${encodeURIComponent(conversationId)}`)
+        } catch (error) {
+            console.error('Gagal membuka chat Seller dari pesanan:', error)
+            setChatError(
+                error.response?.data?.message
+                || error.message
+                || 'Chat dengan Seller belum dapat dibuka. Silakan coba lagi.'
+            )
+        } finally {
+            setStartingChat(false)
+        }
+    }
+
     return (
         <article className="bg-white border border-[#E8DED5] rounded-2xl p-5 sm:p-6 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-5">
                 <div className="min-w-0">
                     <p className="text-xs text-[#86736A] mb-1">Kode Permintaan</p>
-                    <p className="font-bold text-[#361F1A] break-all">{order.request_code}</p>
+                    <p className="font-bold text-ecobrew-primary break-all">{order.request_code}</p>
                     <p className="text-xs text-[#86736A] mt-2">Diajukan {formatDateTime(order.created_at)}</p>
                 </div>
                 <StatusBadge status={order.status} />
@@ -104,10 +137,10 @@ function OrderCard({ order }) {
                         ) : <Coffee size={36} className="text-[#A7897B]" />}
                     </div>
                     <div className="flex-1 min-w-0">
-                        <h3 className="text-lg font-bold text-[#361F1A] mb-2 break-words">{listing.title || 'Listing tidak tersedia'}</h3>
+                        <h3 className="text-lg font-bold text-ecobrew-primary mb-2 wrap-break-word">{listing.title || 'Listing tidak tersedia'}</h3>
                         <div className="flex items-center gap-2 text-sm text-[#75635C] mb-3">
                             <Store size={16} />
-                            <span className="break-words">{seller.business_name || seller.name || 'Penjual EcoBrew'}</span>
+                            <span className="wrap-break-word">{seller.business_name || seller.name || 'Penjual EcoBrew'}</span>
                         </div>
                         <div className="inline-flex items-center gap-2 rounded-full bg-[#F5EBDD] px-3 py-2 text-sm font-semibold text-[#795548]">
                             <Leaf size={15} />
@@ -157,6 +190,26 @@ function OrderCard({ order }) {
                     <p className="text-sm text-[#8E5148]">{order.rejection_reason}</p>
                 </div>
             )}
+
+            <div className="mt-6 pt-5 border-t border-[#F0E8E1]">
+                <button
+                    type="button"
+                    onClick={handleStartChat}
+                    disabled={startingChat || !listing.id || !seller.id}
+                    className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-ecobrew-brown px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3B2722] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {startingChat
+                        ? <LoaderCircle size={17} className="animate-spin" />
+                        : <MessageCircle size={17} />}
+                    {startingChat ? 'Membuka Chat...' : 'Chat dengan Seller'}
+                </button>
+                {chatError && (
+                    <p role="alert" className="mt-3 text-sm text-[#A14336]">{chatError}</p>
+                )}
+                {(!listing.id || !seller.id) && (
+                    <p className="mt-3 text-xs text-[#86736A]">Informasi penjual tidak tersedia untuk pesanan ini.</p>
+                )}
+            </div>
         </article>
     )
 }
@@ -229,7 +282,7 @@ export default function BuyerOrdersPage() {
                             <div className="w-11 h-11 rounded-xl bg-[#F5EBDD] text-[#795548] flex items-center justify-center">
                                 <ShoppingBag size={23} />
                             </div>
-                            <h1 className="text-2xl sm:text-3xl font-bold text-[#361F1A]">Pesanan Saya</h1>
+                            <h1 className="text-2xl sm:text-3xl font-bold text-ecobrew-primary">Pesanan Saya</h1>
                         </div>
                         <p className="text-sm text-[#75635C]">Pantau permintaan pengambilan ampas kopi dan jadwal dari penjual.</p>
                     </div>
@@ -241,7 +294,7 @@ export default function BuyerOrdersPage() {
             <section className="mb-6">
                 <div className="flex items-center gap-2 overflow-x-auto pb-2" aria-label="Filter status pesanan">
                     {filters.map((item) => (
-                        <button key={item.value || 'all'} type="button" aria-pressed={status === item.value} onClick={() => handleStatusChange(item.value)} className={`shrink-0 px-4 py-2.5 rounded-full text-sm font-medium transition-colors ${status === item.value ? 'bg-[#4E342E] text-white' : 'bg-white border border-[#E8DED5] text-[#594843] hover:bg-[#F5EBDD]'}`}>
+                        <button key={item.value || 'all'} type="button" aria-pressed={status === item.value} onClick={() => handleStatusChange(item.value)} className={`shrink-0 px-4 py-2.5 rounded-full text-sm font-medium transition-colors ${status === item.value ? 'bg-ecobrew-brown text-white' : 'bg-white border border-[#E8DED5] text-[#594843] hover:bg-[#F5EBDD]'}`}>
                             {item.label}
                         </button>
                     ))}
@@ -259,7 +312,7 @@ export default function BuyerOrdersPage() {
                     <AlertCircle size={42} className="mx-auto mb-4 text-[#A14336]" />
                     <h2 className="text-lg font-bold mb-2">Pesanan gagal dimuat</h2>
                     <p className="text-sm text-[#75635C] mb-6">{error}</p>
-                    <button type="button" onClick={() => setRetry((prev) => prev + 1)} className="px-5 py-3 rounded-xl bg-[#4E342E] text-white text-sm font-semibold">Coba Lagi</button>
+                    <button type="button" onClick={() => setRetry((prev) => prev + 1)} className="px-5 py-3 rounded-xl bg-ecobrew-brown text-white text-sm font-semibold">Coba Lagi</button>
                 </div>
             )}
             {!loading && !error && orders.length === 0 && (
@@ -267,16 +320,16 @@ export default function BuyerOrdersPage() {
                     <div className="w-16 h-16 rounded-full bg-[#F5EBDD] flex items-center justify-center mx-auto mb-5">
                         <ClipboardList size={30} className="text-[#795548]" />
                     </div>
-                    <h2 className="text-xl font-bold text-[#361F1A] mb-2">{status === 'completed' && meta.total === 0 ? 'Belum Ada Pesanan Selesai' : 'Belum Ada Pesanan'}</h2>
+                    <h2 className="text-xl font-bold text-ecobrew-primary mb-2">{status === 'completed' && meta.total === 0 ? 'Belum Ada Pesanan Selesai' : 'Belum Ada Pesanan'}</h2>
                     <p className="text-sm text-[#75635C] max-w-md mx-auto mb-6">
                         {currentPage > meta.last_page ? 'Halaman ini tidak memiliki pesanan. Kembali ke halaman pertama.' : status === 'completed' ? 'Riwayat pengambilan akan muncul setelah pesanan diselesaikan.' : status ? 'Belum ada pesanan dengan status ini.' : 'Kamu belum mengajukan permintaan pengambilan ampas kopi. Yuk, cari listing yang sesuai kebutuhanmu.'}
                     </p>
                     {currentPage > meta.last_page ? (
-                        <button type="button" onClick={() => handlePageChange(1)} className="inline-flex px-5 py-3 rounded-xl bg-[#4E342E] text-white text-sm font-semibold">Kembali ke Halaman Pertama</button>
+                        <button type="button" onClick={() => handlePageChange(1)} className="inline-flex px-5 py-3 rounded-xl bg-ecobrew-brown text-white text-sm font-semibold">Kembali ke Halaman Pertama</button>
                     ) : status ? (
-                        <button type="button" onClick={() => handleStatusChange('')} className="inline-flex px-5 py-3 rounded-xl bg-[#4E342E] text-white text-sm font-semibold">Lihat Semua Pesanan</button>
+                        <button type="button" onClick={() => handleStatusChange('')} className="inline-flex px-5 py-3 rounded-xl bg-ecobrew-brown text-white text-sm font-semibold">Lihat Semua Pesanan</button>
                     ) : (
-                        <Link to="/buyer" className="inline-flex px-5 py-3 rounded-xl bg-[#4E342E] text-white text-sm font-semibold hover:bg-[#3B2722]">Cari Ampas Kopi</Link>
+                        <Link to="/buyer" className="inline-flex px-5 py-3 rounded-xl bg-ecobrew-brown text-white text-sm font-semibold hover:bg-[#3B2722]">Cari Ampas Kopi</Link>
                     )}
                 </div>
             )}

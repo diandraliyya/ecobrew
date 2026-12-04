@@ -7,6 +7,7 @@ import BuyerRecommendationPage from './pages/BuyerRecommendationPage'
 import BuyerRecommendationResultPage from './pages/BuyerRecommendationResultPage'
 import BuyerProfilePage from './pages/BuyerProfilePage'
 import BuyerEditProfilePage from './pages/BuyerEditProfilePage'
+import BuyerChatPage from './pages/BuyerChatPage'
 
 export const buyerRoutes = {
     path: '/buyer',
@@ -41,6 +42,12 @@ export const buyerRoutes = {
         {
             path: 'recommendations/results',
             element: <BuyerRecommendationResultPage />,
+        },
+
+        // Chat Buyer
+        {
+            path: 'chat',
+            element: <BuyerChatPage />,
         },
 
         // Profil Buyer

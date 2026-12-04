@@ -1,4 +1,3 @@
-
 <?php
 
 use Illuminate\Http\Request;
@@ -22,6 +21,7 @@ use App\Http\Controllers\Api\V1\BuyerLocationController;
 use App\Http\Controllers\Api\V1\RecommendationController;
 use App\Http\Controllers\Api\V1\BuyerProfileController;
 use App\Http\Controllers\Api\V1\BuyerEmailChangeController;
+use App\Http\Controllers\Api\V1\BuyerChatController;
 
 // Informasi pengguna yang sedang login
 Route::get('/user', function (Request $request) {
@@ -303,5 +303,32 @@ Route::prefix('v1/buyer')
             '/profile/email/verify',
             [BuyerEmailChangeController::class, 'verifyChange']
         );
+
+
+        // Chat Buyer - daftar dan pembukaan percakapan
+        Route::get(
+            '/conversations',
+            [BuyerChatController::class, 'index']
+        );
+
+        Route::post(
+            '/conversations',
+            [BuyerChatController::class, 'start']
+        );
+
+        Route::get(
+            '/conversations/{id}/messages',
+            [BuyerChatController::class, 'messages']
+        )->whereNumber('id');
+
+        Route::post(
+            '/conversations/{id}/messages',
+            [BuyerChatController::class, 'storeMessage']
+        )->whereNumber('id');
+
+        Route::patch(
+            '/conversations/{id}/read',
+            [BuyerChatController::class, 'markRead']
+        )->whereNumber('id');
 
     });
