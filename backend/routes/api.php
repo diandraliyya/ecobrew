@@ -11,6 +11,10 @@ use App\Http\Controllers\Api\V1\AdminOverviewController;
 use App\Http\Controllers\Api\V1\AdminUserController;
 use App\Http\Controllers\Api\V1\AdminListingController;
 use App\Http\Controllers\Api\V1\SellerListingImageController;
+use App\Http\Controllers\Api\V1\SellerOrderController;
+use App\Http\Controllers\Api\V1\SellerProfileController;
+use App\Http\Controllers\Api\V1\SellerDashboardController;
+use App\Http\Controllers\Api\V1\SellerChatController;
 use App\Http\Controllers\Api\V1\BuyerListingController;
 use App\Http\Controllers\Api\V1\BuyerOrderController;
 use App\Http\Controllers\Api\V1\UsageProfileController;
@@ -44,49 +48,41 @@ Route::prefix('v1/admin')
     ->middleware(['auth:sanctum', 'admin'])
     ->group(function () {
 
-        // Dashboard Admin
         Route::get(
             '/overview',
             [AdminOverviewController::class, 'index']
         );
 
-        // Data Pengguna
         Route::get(
             '/users',
             [AdminUserController::class, 'index']
         );
 
-        // Detail Pengguna
         Route::get(
             '/users/{id}',
             [AdminUserController::class, 'show']
         )->whereNumber('id');
 
-        // Mengaktifkan / menonaktifkan pengguna
         Route::patch(
             '/users/{id}/status',
             [AdminUserController::class, 'updateStatus']
         )->whereNumber('id');
 
-        // Data Listing
         Route::get(
             '/listings',
             [AdminListingController::class, 'index']
         );
 
-        // Dokumen verifikasi usaha
         Route::get(
             '/sellers/{id}/verification-document',
             [AdminSellerApprovalController::class, 'verificationDocument']
         )->whereNumber('id');
 
-        // Menyetujui pendaftaran Penjual
         Route::post(
             '/sellers/{id}/approve',
             [AdminSellerApprovalController::class, 'approve']
         );
 
-        // Menolak pendaftaran Penjual
         Route::post(
             '/sellers/{id}/reject',
             [AdminSellerApprovalController::class, 'reject']
@@ -96,55 +92,118 @@ Route::prefix('v1/admin')
 
 
 /**
- * API v1 EcoBrew - Pengelolaan Listing Penjual.
+ * API v1 EcoBrew - Pengelolaan Seller.
  */
 Route::prefix('v1/seller')
     ->middleware(['auth:sanctum', 'seller.active'])
     ->group(function () {
 
-        // Daftar listing milik Seller
+        // Dashboard Penjualan
+        Route::get(
+            '/dashboard',
+            [SellerDashboardController::class, 'index']
+        );
+
+        // Chat Penjual
+        Route::get(
+            '/conversations',
+            [SellerChatController::class, 'index']
+        );
+
+        Route::get(
+            '/conversations/{id}/messages',
+            [SellerChatController::class, 'messages']
+        )->whereNumber('id');
+
+        Route::post(
+            '/conversations/{id}/messages',
+            [SellerChatController::class, 'storeMessage']
+        )->whereNumber('id');
+
+        Route::patch(
+            '/conversations/{id}/read',
+            [SellerChatController::class, 'markRead']
+        )->whereNumber('id');
+
+        // Profil Penjual
+        Route::get(
+            '/profile',
+            [SellerProfileController::class, 'show']
+        );
+
+        Route::put(
+            '/profile',
+            [SellerProfileController::class, 'update']
+        );
+
+        // Listing Penjual
         Route::get(
             '/listings',
             [SellerListingController::class, 'index']
         );
 
-        // Detail listing milik Seller
         Route::get(
             '/listings/{id}',
             [SellerListingController::class, 'show']
         )->whereNumber('id');
 
-        // Membuat listing baru
         Route::post(
             '/listings',
             [SellerListingController::class, 'store']
         );
 
-        // Memperbarui listing
         Route::put(
             '/listings/{id}',
             [SellerListingController::class, 'update']
         )->whereNumber('id');
 
-        // Mengubah status listing
         Route::patch(
             '/listings/{id}/status',
             [SellerListingController::class, 'updateStatus']
         )->whereNumber('id');
 
-        // Upload foto listing
         Route::post(
             '/listings/{id}/images',
             [SellerListingImageController::class, 'store']
         )->whereNumber('id');
 
-        // Hapus foto listing
         Route::delete(
             '/listings/{id}/images/{imageId}',
             [SellerListingImageController::class, 'destroy']
         )
             ->whereNumber('id')
             ->whereNumber('imageId');
+
+        // Pesanan Penjual
+        Route::get(
+            '/orders',
+            [SellerOrderController::class, 'index']
+        );
+
+        Route::get(
+            '/orders/{id}',
+            [SellerOrderController::class, 'show']
+        )->whereNumber('id');
+
+        Route::post(
+            '/orders/{id}/accept',
+            [SellerOrderController::class, 'accept']
+        )->whereNumber('id');
+
+        Route::post(
+            '/orders/{id}/reject',
+            [SellerOrderController::class, 'reject']
+        )->whereNumber('id');
+
+        Route::patch(
+            '/orders/{id}/schedule',
+            [SellerOrderController::class, 'schedule']
+        )->whereNumber('id');
+
+        Route::post(
+            '/orders/{id}/complete',
+            [SellerOrderController::class, 'complete']
+        )->whereNumber('id');
 
     });
 

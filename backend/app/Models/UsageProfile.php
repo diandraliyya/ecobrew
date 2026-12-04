@@ -1,3 +1,4 @@
+
 <?php
 
 namespace App\Models;
@@ -34,6 +35,9 @@ class UsageProfile extends Model
      */
     public function orders(): HasMany
     {
-        return $this->hasMany(Order::class);
+        return $this->hasMany(
+            Order::class,
+            'usage_profile_id'
+        );
     }
 }

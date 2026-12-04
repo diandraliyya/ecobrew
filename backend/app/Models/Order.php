@@ -1,13 +1,22 @@
+
 <?php
 
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
+    public const STATUS_PENDING = 'pending';
+    public const STATUS_ACCEPTED = 'accepted';
+    public const STATUS_SCHEDULED = 'scheduled';
+    public const STATUS_REJECTED = 'rejected';
+    public const STATUS_COMPLETED = 'completed';
+    public const STATUS_CANCELLED = 'cancelled';
+
     protected $fillable = [
         'request_code',
         'listing_id',
@@ -15,6 +24,7 @@ class Order extends Model
         'buyer_id',
         'usage_profile_id',
         'requested_quantity_kg',
+        'status',
         'requested_pickup_date',
         'requested_time_from',
         'requested_time_to',
@@ -81,7 +91,10 @@ class Order extends Model
      */
     public function usageProfile(): BelongsTo
     {
-        return $this->belongsTo(UsageProfile::class);
+        return $this->belongsTo(
+            UsageProfile::class,
+            'usage_profile_id'
+        );
     }
 
     /**
@@ -90,5 +103,14 @@ class Order extends Model
     public function transaction(): HasOne
     {
         return $this->hasOne(Transaction::class);
+    }
+
+    /**
+     * Riwayat perubahan status pesanan.
+     */
+    public function statusHistories(): HasMany
+    {
+        return $this->hasMany(OrderStatusHistory::class)
+            ->orderBy('created_at');
     }
 }
