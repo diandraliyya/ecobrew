@@ -234,6 +234,34 @@ Pastikan konfigurasi alamat API frontend sudah sesuai dengan alamat backend yang
 ```
 
 ---
+## 👩‍💻 Identitas Pengembang
+
+EcoBrew dikembangkan sebagai proyek kelompok untuk memenuhi tugas mata kuliah **Inovasi Sistem Informasi dan Teknologi**.
+
+**Informasi Kelompok**
+
+| Keterangan | Detail |
+|---|---|
+| Kelompok | Enam (6) |
+| Mata Kuliah | Inovasi Sistem Informasi dan Teknologi |
+| Program Studi | Sistem Informasi |
+| Universitas | Universitas Airlangga |
+
+**Anggota Kelompok**
+
+| No. | NIM | Nama |
+|---|---|---|
+| 1 | 187241013 | Diandra Aliyya Khairunisa |
+| 2 | 187241065 | Maharani B’anica Putri |
+| 3 | 187241087 | Zahra Mufida |
+
+<p align="center">
+  <strong>Universitas Airlangga</strong>
+  <br />
+  Program Studi Sistem Informasi
+  <br />
+  <em>Kelompok 6 — EcoBrew Team ☕</em>
+</p>
 
 ## 🌍 Dampak yang Diharapkan
 
