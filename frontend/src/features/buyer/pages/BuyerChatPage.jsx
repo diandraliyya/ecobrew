@@ -203,7 +203,7 @@ function ChatRoom({ conversation, buyerId, onBack, onChanged }) {
 
     const closed = room.status === 'closed'
     return (
-        <section className="flex min-w-0 min-h-0 flex-col overflow-hidden rounded-2xl border border-[#E8DED5] bg-[#FFF8F2] shadow-sm h-[740px] max-h-[82dvh]">
+        <section className="flex min-w-0 min-h-0 flex-col overflow-hidden rounded-2xl border border-[#E8DED5] bg-ecobrew-bg shadow-sm h-185 max-h-[82dvh]">
             <header className="flex items-center gap-3 bg-[#FAF0E3] px-4 py-4 sm:px-5 border-b border-[#E8DED5]">
                 <button type="button" onClick={onBack} className="lg:hidden p-2 rounded-lg hover:bg-[#E9DFD3]" aria-label="Kembali ke daftar chat"><ArrowLeft size={20} /></button>
                 <Avatar conversation={room} selected />
@@ -218,9 +218,9 @@ function ChatRoom({ conversation, buyerId, onBack, onChanged }) {
                     <div className="rounded-lg bg-[#FFD9CA] p-3 text-[#795548]"><Coffee size={21} /></div>
                     <div className="flex-1 min-w-0">
                         <p className="text-xs font-semibold text-[#75635C]">Koordinasi listing</p>
-                        <p className="text-sm font-bold break-words">{room.listing?.title || 'Listing ampas kopi'}</p>
+                        <p className="text-sm font-bold wrap-break-word">{room.listing?.title || 'Listing ampas kopi'}</p>
                     </div>
-                    {room.listing?.id && <Link to={`/buyer/listings/${room.listing.id}`} className="flex items-center gap-1 rounded-lg bg-[#361F1A] px-3 py-2 text-xs font-semibold text-white">Detail Listing <ArrowRight size={14} /></Link>}
+                    {room.listing?.id && <Link to={`/buyer/listings/${room.listing.id}`} className="flex items-center gap-1 rounded-lg bg-ecobrew-primary px-3 py-2 text-xs font-semibold text-white">Detail Listing <ArrowRight size={14} /></Link>}
                     <Link to="/buyer/orders" className="text-xs font-semibold text-[#795548] underline">Pesanan Saya</Link>
                 </div>
             </div>
@@ -236,7 +236,7 @@ function ChatRoom({ conversation, buyerId, onBack, onChanged }) {
                             {newDay && <div className="flex justify-center my-3"><span className="bg-[#EFE5D9] text-[#75635C] rounded-full px-4 py-1 text-[11px]">{dateLabel(message.created_at)}</span></div>}
                             <div className={`flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                                 {!mine && <div className="flex items-center gap-2 mb-1 text-xs font-semibold"><span>{message.sender?.name || sellerName(room)}</span><span className="rounded bg-[#DDEFD9] px-2 py-0.5 text-[#315D36]">Kedai Mitra</span></div>}
-                                <div className={`max-w-[88%] sm:max-w-[77%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-sm ${mine ? 'bg-[#4B3029] text-white' : 'bg-white border border-[#EDE5DE] text-[#361F1A]'}`}>{message.body}</div>
+                                <div className={`max-w-[88%] sm:max-w-[77%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap wrap-break-word shadow-sm ${mine ? 'bg-[#4B3029] text-white' : 'bg-white border border-[#EDE5DE] text-ecobrew-primary'}`}>{message.body}</div>
                                 <div className="flex items-center gap-1 mt-1 text-[11px] text-[#86736A]">
                                     {timeLabel(message.created_at)} WIB
                                     {mine && (message.read_at ? <CheckCheck size={14} className="text-[#397B4D]" aria-label="Dibaca" /> : <Check size={14} aria-label="Terkirim" />)}
@@ -315,7 +315,7 @@ export default function BuyerChatPage() {
     return (
         <div className="max-w-[1560px] mx-auto px-5 md:px-10 py-8 sm:py-12 lg:py-16">
             <div className="grid lg:grid-cols-[minmax(260px,1fr)_minmax(0,2.05fr)] gap-5">
-                <aside className={`${active ? 'hidden lg:flex' : 'flex'} flex-col min-w-0 h-[740px] max-h-[82dvh] rounded-2xl border border-[#E8DED5] bg-white overflow-hidden shadow-sm`}>
+                <aside className={`${active ? 'hidden lg:flex' : 'flex'} flex-col min-w-0 h-185 max-h-[82dvh] rounded-2xl border border-[#E8DED5] bg-white overflow-hidden shadow-sm`}>
                     <div className="bg-[#FAF0E3] border-b border-[#E8DED5] p-4">
                         <div className="flex items-center justify-between gap-2 mb-4">
                             <h1 className="flex items-center gap-2 font-bold text-lg"><MessageSquare size={20} /> Pesan & Koordinasi</h1>
@@ -334,20 +334,20 @@ export default function BuyerChatPage() {
                     <div className="flex-1 min-h-0 overflow-y-auto">
                         {loading ? <p className="flex items-center justify-center gap-2 py-10 text-sm text-[#75635C]"><LoaderCircle size={19} className="animate-spin" /> Memuat percakapan...</p> : filtered.length ? filtered.map((item) => {
                             const selected = sameId(item.id, selectedId)
-                            return <button type="button" key={item.id} onClick={() => selectConversation(item.id)} aria-current={selected ? 'true' : undefined} className={`flex items-center gap-3 w-full text-left px-3 py-4 border-b border-[#F2EAE2] border-l-4 ${selected ? 'border-l-[#4B3029] bg-[#FDF0EB]' : 'border-l-transparent hover:bg-[#FFF8F2]'}`}>
+                            return <button type="button" key={item.id} onClick={() => selectConversation(item.id)} aria-current={selected ? 'true' : undefined} className={`flex items-center gap-3 w-full text-left px-3 py-4 border-b border-[#F2EAE2] border-l-4 ${selected ? 'border-l-[#4B3029] bg-[#FDF0EB]' : 'border-l-transparent hover:bg-ecobrew-bg'}`}>
                                 <Avatar conversation={item} selected={selected} />
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center justify-between gap-2"><p className="font-bold text-sm truncate">{sellerName(item)}</p><span className="text-[10px] text-[#86736A] shrink-0">{conversationTime(item.last_message_at)}</span></div>
                                     <p className="text-xs truncate text-[#795548] mt-0.5">{item.listing?.title || 'Listing ampas kopi'}</p>
-                                    <div className="flex items-center gap-2"><p className={`text-sm flex-1 truncate ${Number(item.unread_count) ? 'font-semibold text-[#361F1A]' : 'text-[#86736A]'}`}>{item.last_message || 'Belum ada pesan'}</p>{Number(item.unread_count) > 0 && <span className="bg-[#4B3029] text-white text-[10px] px-2 py-0.5 rounded-full">{item.unread_count}</span>}</div>
+                                    <div className="flex items-center gap-2"><p className={`text-sm flex-1 truncate ${Number(item.unread_count) ? 'font-semibold text-ecobrew-primary' : 'text-[#86736A]'}`}>{item.last_message || 'Belum ada pesan'}</p>{Number(item.unread_count) > 0 && <span className="bg-[#4B3029] text-white text-[10px] px-2 py-0.5 rounded-full">{item.unread_count}</span>}</div>
                                 </div>
                             </button>
                         }) : !error && <div className="p-6 text-center text-[#75635C]"><MessageSquare size={28} className="mx-auto mb-3" /><p className="text-sm font-semibold">{conversations.length ? 'Tidak ada percakapan yang cocok' : 'Belum ada percakapan'}</p>{!conversations.length && <Link to="/buyer" className="inline-block mt-3 text-sm font-semibold underline">Jelajahi listing</Link>}</div>}
                     </div>
                 </aside>
-                {active ? <ChatRoom key={active.id} conversation={active} buyerId={user?.id} onBack={() => selectConversation(null)} onChanged={refresh} /> : <section className="hidden lg:flex min-w-0 h-[740px] max-h-[82dvh] items-center justify-center flex-col rounded-2xl border border-[#E8DED5] bg-[#FAF0E3] p-6 text-center text-[#75635C] gap-3">
+                {active ? <ChatRoom key={active.id} conversation={active} buyerId={user?.id} onBack={() => selectConversation(null)} onChanged={refresh} /> : <section className="hidden lg:flex min-w-0 h-185 max-h-[82dvh] items-center justify-center flex-col rounded-2xl border border-[#E8DED5] bg-[#FAF0E3] p-6 text-center text-[#75635C] gap-3">
                     <Store size={40} className="text-[#795548]" />
-                    <h2 className="font-bold text-[#361F1A] text-lg">{selectedId && !loading ? 'Percakapan belum tersedia' : 'Pilih percakapan'}</h2>
+                    <h2 className="font-bold text-ecobrew-primary text-lg">{selectedId && !loading ? 'Percakapan belum tersedia' : 'Pilih percakapan'}</h2>
                     <p className="text-sm">Pilih kedai pada daftar untuk melihat pesan dan melakukan koordinasi.</p>
                 </section>}
             </div>

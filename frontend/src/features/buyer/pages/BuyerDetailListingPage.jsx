@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
     ArrowLeft,
     ArrowRight,
@@ -20,6 +20,7 @@ import {
     Send,
     ShieldCheck,
     Layers,
+    MessageSquare,
 } from 'lucide-react'
 
 import {
@@ -27,6 +28,7 @@ import {
     getBuyerUsageProfiles,
     createBuyerOrder,
 } from '../../../api/buyer'
+import { startBuyerConversation } from '../../../api/buyerChat'
 
 const dayNames = {
     1: 'Senin',
@@ -57,7 +59,7 @@ const materialNames = {
 // ]
 
 const inputClass =
-    'w-full min-w-0 rounded-xl border border-[#E8DED5] bg-white px-4 py-3 text-sm text-[#361F1A] outline-none focus:border-[#795548] focus:ring-2 focus:ring-[#795548]/10 transition-colors'
+    'w-full min-w-0 rounded-xl border border-[#E8DED5] bg-white px-4 py-3 text-sm text-ecobrew-primary outline-none focus:border-[#795548] focus:ring-2 focus:ring-[#795548]/10 transition-colors'
 
 const formatNumber = (value) =>
     Number(value || 0).toLocaleString('id-ID', {
@@ -133,7 +135,7 @@ function SpecificationItem({
                     {label}
                 </p>
 
-                <p className="text-sm sm:text-base font-semibold text-[#361F1A] break-words">
+                <p className="text-sm sm:text-base font-semibold text-ecobrew-primary wrap-break-word">
                     {value}
                 </p>
 
@@ -206,7 +208,7 @@ function RecommendationSummary({ batch }) {
                         Skor Kompatibilitas {formatNumber(score)}%
                         {batch.match_label ? ` · ${batch.match_label}` : ''}
                     </p>
-                    <h2 className="mt-1 text-lg sm:text-xl font-bold text-[#361F1A]">
+                    <h2 className="mt-1 text-lg sm:text-xl font-bold text-ecobrew-primary">
                         Alasan Rekomendasi Sistem
                     </h2>
                     {batch.usage_profile_name && (
@@ -249,14 +251,14 @@ function RecommendationSummary({ batch }) {
 
             {breakdown.length > 0 && (
                 <div className="border-t border-[#D5E1CD] pt-4 space-y-3">
-                    <h3 className="text-sm font-semibold text-[#361F1A]">Rincian perhitungan skor</h3>
+                    <h3 className="text-sm font-semibold text-ecobrew-primary">Rincian perhitungan skor</h3>
                     {breakdown.map(({ key, label, weight, raw }) => (
                         <div key={key} className="grid grid-cols-[minmax(80px,105px)_1fr_auto] items-center gap-2 text-xs text-[#456448]">
                             <span>{label}</span>
                             <div className="h-2 overflow-hidden rounded-full bg-[#DCE5D6]">
                                 <div className="h-full rounded-full bg-[#648B51]" style={{ width: `${raw * 100}%` }} />
                             </div>
-                            <span className="min-w-[62px] text-right tabular-nums">{formatNumber(raw * weight)} / {weight}</span>
+                            <span className="min-w-15.5 text-right tabular-nums">{formatNumber(raw * weight)} / {weight}</span>
                         </div>
                     ))}
                     <p className="text-xs text-[#456448]">
@@ -276,6 +278,7 @@ function RecommendationSummary({ batch }) {
 export default function BuyerDetailListingPage() {
     const { id } = useParams()
     const routeLocation = useLocation()
+    const navigate = useNavigate()
     const candidate = routeLocation.state?.recommendedBatch
 
     // Gunakan batch hanya jika berasal dari listing yang sedang dibuka.
@@ -322,6 +325,8 @@ export default function BuyerDetailListingPage() {
 
     const [formError, setFormError] = useState('')
     const [formNotice, setFormNotice] = useState('')
+    const [startingChat, setStartingChat] = useState(false)
+    const [chatError, setChatError] = useState('')
 
     // Mengambil data asli dari API Laravel.
     useEffect(() => {
@@ -499,7 +504,7 @@ export default function BuyerDetailListingPage() {
                             onClick={() =>
                                 setRetry((prev) => prev + 1)
                             }
-                            className="bg-[#361F1A] text-white rounded-xl px-5 py-3 text-sm cursor-pointer"
+                            className="bg-ecobrew-primary text-white rounded-xl px-5 py-3 text-sm cursor-pointer"
                         >
                             Coba Lagi
                         </button>
@@ -765,10 +770,44 @@ export default function BuyerDetailListingPage() {
         }
     }
 
-    return (
-        <main className="bg-[#FFF8F2] text-[#361F1A]">
+    // Membuka percakapan yang sudah ada atau membuat percakapan baru
+    // untuk listing ini, lalu masuk ke ruang chat yang sesuai.
+    async function handleStartChat() {
+        if (startingChat) return
 
-            <div className="max-w-[1100px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
+        setStartingChat(true)
+        setChatError('')
+
+        try {
+            const conversation = await startBuyerConversation(id)
+
+            if (!conversation?.id) {
+                throw new Error('Respons percakapan tidak valid.')
+            }
+
+            navigate(`/buyer/chat?conversation=${encodeURIComponent(conversation.id)}`)
+        } catch (err) {
+            console.error('Gagal membuka percakapan dengan Seller:', err)
+
+            const status = err.response?.status
+            const message = err.response?.data?.message
+
+            setChatError(
+                status === 401
+                    ? 'Sesi login berakhir. Silakan login kembali.'
+                    : status === 403
+                        ? 'Akun Buyer tidak memiliki akses untuk memulai percakapan.'
+                        : message || err.message || 'Gagal membuka chat dengan Seller. Silakan coba lagi.'
+            )
+        } finally {
+            setStartingChat(false)
+        }
+    }
+
+    return (
+        <main className="bg-ecobrew-bg text-ecobrew-primary">
+
+            <div className="max-w-275 mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
 
                 {/* Judul Halaman */}
                 <div>
@@ -794,7 +833,7 @@ export default function BuyerDetailListingPage() {
                 {/* Galeri Foto */}
                 <section className="space-y-3">
 
-                    <div className="relative aspect-[4/3] sm:aspect-[2/1] overflow-hidden rounded-2xl bg-[#EDE4DA]">
+                    <div className="relative aspect-4/3 sm:aspect-2/1 overflow-hidden rounded-2xl bg-[#EDE4DA]">
 
                         {selectedImage &&
                         !failedImages.includes(
@@ -858,7 +897,7 @@ export default function BuyerDetailListingPage() {
 
                             </span>
 
-                            <span className="inline-flex items-center gap-1.5 bg-[#361F1A]/90 text-white rounded-full px-3 py-1.5 text-[10px] sm:text-xs">
+                            <span className="inline-flex items-center gap-1.5 bg-ecobrew-primary/90 text-white rounded-full px-3 py-1.5 text-[10px] sm:text-xs">
 
                                 <Leaf size={13} />
 
@@ -953,9 +992,9 @@ export default function BuyerDetailListingPage() {
                                     onClick={() =>
                                         setActiveImage(index)
                                     }
-                                    className={`aspect-[2.5/1] rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
+                                    className={`aspect-2.5/1 rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
                                         activeImage === index
-                                            ? 'border-[#4E342E]'
+                                            ? 'border-ecobrew-brown'
                                             : 'border-transparent opacity-80 hover:opacity-100'
                                     }`}
                                 >
@@ -1006,7 +1045,7 @@ export default function BuyerDetailListingPage() {
 
                         <div className="min-w-0">
 
-                            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight break-words mb-2">
+                            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight wrap-break-word mb-2">
                                 {listing.title}
                             </h2>
 
@@ -1018,7 +1057,7 @@ export default function BuyerDetailListingPage() {
                                     Disediakan oleh
                                 </span>
 
-                                <span className="font-semibold text-[#361F1A]">
+                                <span className="font-semibold text-ecobrew-primary">
                                     {sellerName}
                                 </span>
 
@@ -1032,7 +1071,7 @@ export default function BuyerDetailListingPage() {
                                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-semibold ${
                                     isFree
                                         ? 'bg-[#C6E8C8] text-[#21472B]'
-                                        : 'bg-[#EDE4D8] text-[#4E342E]'
+                                        : 'bg-[#EDE4D8] text-ecobrew-brown'
                                 }`}
                             >
 
@@ -1050,7 +1089,7 @@ export default function BuyerDetailListingPage() {
 
                     {listing.description && (
 
-                        <p className="text-sm leading-relaxed text-[#75635C] whitespace-pre-line break-words">
+                        <p className="text-sm leading-relaxed text-[#75635C] whitespace-pre-line wrap-break-word">
                             {listing.description}
                         </p>
 
@@ -1152,7 +1191,7 @@ export default function BuyerDetailListingPage() {
 
                     <div className="flex items-start gap-4">
 
-                        <div className="w-14 h-14 bg-[#361F1A] rounded-xl text-white flex items-center justify-center shrink-0">
+                        <div className="w-14 h-14 bg-ecobrew-primary rounded-xl text-white flex items-center justify-center shrink-0">
 
                             <Coffee size={28} />
 
@@ -1160,7 +1199,7 @@ export default function BuyerDetailListingPage() {
 
                         <div className="min-w-0">
 
-                            <h2 className="text-lg sm:text-xl font-bold break-words">
+                            <h2 className="text-lg sm:text-xl font-bold wrap-break-word">
                                 {sellerName}
                             </h2>
 
@@ -1174,6 +1213,28 @@ export default function BuyerDetailListingPage() {
 
                         </div>
 
+                    </div>
+
+                    <div className="space-y-3">
+                        <button
+                            type="button"
+                            onClick={handleStartChat}
+                            disabled={startingChat}
+                            className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#4B3029] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-ecobrew-primary disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {startingChat ? (
+                                <LoaderCircle size={17} className="animate-spin" />
+                            ) : (
+                                <MessageSquare size={17} />
+                            )}
+                            {startingChat ? 'Membuka Chat...' : 'Chat dengan Seller'}
+                        </button>
+
+                        {chatError && (
+                            <p role="alert" className="rounded-xl border border-[#F1C7C1] bg-[#FDEBE8] px-4 py-3 text-sm text-[#A14336]">
+                                {chatError}
+                            </p>
+                        )}
                     </div>
 
                     {seller.description && (
@@ -1283,7 +1344,7 @@ export default function BuyerDetailListingPage() {
                                 <iframe
                                     title="Peta lokasi pengambilan ampas kopi"
                                     src={`https://maps.google.com/maps?q=${Number(latitude)},${Number(longitude)}&z=15&output=embed`}
-                                    className="w-full h-[230px] sm:h-[280px] border-0"
+                                    className="w-full h-57.5 sm:h-70 border-0"
                                     loading="lazy"
                                     referrerPolicy="no-referrer-when-downgrade"
                                 />
@@ -1733,7 +1794,7 @@ export default function BuyerDetailListingPage() {
                                     !!usageError ||
                                     usageProfiles.length === 0
                                 }
-                                className="flex-1 flex items-center justify-center gap-2 bg-[#361F1A] hover:bg-[#4E342E] text-white px-5 py-3.5 rounded-xl font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="flex-1 flex items-center justify-center gap-2 bg-ecobrew-primary hover:bg-ecobrew-brown text-white px-5 py-3.5 rounded-xl font-semibold text-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
 
                                 {submitting
