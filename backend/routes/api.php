@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\UsageProfileController;
 use App\Http\Controllers\Api\V1\BuyerLocationController;
 use App\Http\Controllers\Api\V1\RecommendationController;
 use App\Http\Controllers\Api\V1\BuyerProfileController;
+use App\Http\Controllers\Api\V1\BuyerEmailChangeController;
 
 // Informasi pengguna yang sedang login
 Route::get('/user', function (Request $request) {
@@ -224,6 +225,24 @@ Route::prefix('v1/buyer')
         Route::put(
             '/profile',
             [BuyerProfileController::class, 'update']
+        );
+
+        // Mengambil foto profil privat Buyer
+        Route::get(
+            '/profile/photo',
+            [BuyerProfileController::class, 'photo']
+        );
+
+        // Mengajukan perubahan email dan mengirim OTP
+        Route::post(
+            '/profile/email/request',
+            [BuyerEmailChangeController::class, 'requestChange']
+        );
+
+        // Memverifikasi OTP dan memperbarui email
+        Route::post(
+            '/profile/email/verify',
+            [BuyerEmailChangeController::class, 'verifyChange']
         );
 
     });

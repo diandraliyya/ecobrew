@@ -17,7 +17,7 @@ import {
     Package,
     Store,
 } from 'lucide-react'
-import { getBuyerProfile } from '../../../api/buyer'
+import { getBuyerProfile, getBuyerProfilePhoto } from '../../../api/buyer'
 
 const numberFormatter = new Intl.NumberFormat('id-ID', {
     maximumFractionDigits: 2,
@@ -31,6 +31,67 @@ function formatNumber(value) {
 function getInitials(name) {
     return String(name || '').trim().split(/\s+/).filter(Boolean)
         .slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join('') || 'B'
+}
+
+// Foto dari bucket private diambil melalui API Laravel yang terautentikasi.
+function ProfileAvatar({ profile }) {
+    const [photoSrc, setPhotoSrc] = useState('')
+    const [photoLoading, setPhotoLoading] = useState(false)
+    const [photoFailed, setPhotoFailed] = useState(false)
+
+    useEffect(() => {
+        let cancelled = false
+        let objectUrl = null
+
+        setPhotoSrc('')
+        setPhotoFailed(false)
+        setPhotoLoading(false)
+
+        if (profile.has_photo) {
+            setPhotoLoading(true)
+            getBuyerProfilePhoto()
+                .then((blob) => {
+                    if (cancelled) return
+                    objectUrl = URL.createObjectURL(blob)
+                    setPhotoSrc(objectUrl)
+                })
+                .catch(() => {
+                    if (!cancelled) setPhotoFailed(true)
+                })
+                .finally(() => {
+                    if (!cancelled) setPhotoLoading(false)
+                })
+        }
+
+        return () => {
+            cancelled = true
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [profile])
+
+    return (
+        <div className="shrink-0">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#FFCEBE] text-[#795548] flex items-center justify-center text-2xl font-bold overflow-hidden">
+                {photoSrc && !photoFailed ? (
+                    <img
+                        src={photoSrc}
+                        alt={`Foto profil ${profile.name || 'Buyer'}`}
+                        className="w-full h-full object-cover"
+                        onError={() => setPhotoFailed(true)}
+                    />
+                ) : photoLoading ? (
+                    <LoaderCircle size={25} className="animate-spin" role="status" aria-label="Memuat foto profil" />
+                ) : (
+                    <span aria-hidden="true">{getInitials(profile.name)}</span>
+                )}
+            </div>
+            {photoFailed && (
+                <p className="mt-1 max-w-24 text-[10px] text-[#75635C]" role="status">
+                    Foto belum dapat dimuat.
+                </p>
+            )}
+        </div>
+    )
 }
 
 function ContactItem({ icon: Icon, label, value, detail, verified = false }) {
@@ -266,12 +327,13 @@ export default function BuyerProfilePage() {
                     <section className="rounded-2xl bg-gradient-to-br from-white via-white to-[#EFF8EF] border border-[#F1E8DF] shadow-sm p-5 sm:p-8 lg:p-10">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 mb-7 sm:mb-10">
                             <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-                                <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-2xl bg-[#FFCEBE] text-[#795548] flex items-center justify-center text-2xl font-bold" aria-hidden="true">
-                                    {getInitials(profile.name)}
-                                </div>
+                                <ProfileAvatar profile={profile} />
                                 <div className="min-w-0">
                                     <h2 className="text-xl sm:text-2xl font-bold text-[#361F1A] break-words">{profile.name}</h2>
                                     <p className="mt-1 text-sm text-[#75635C]">Pembeli EcoBrew</p>
+                                    <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#75635C] whitespace-pre-line break-words">
+                                        {profile.bio?.trim() || 'Belum ada bio. Tambahkan melalui Edit Profil.'}
+                                    </p>
                                 </div>
                             </div>
                             <Link to="/buyer/profile/edit" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#4E342E] text-white py-3 px-5 text-sm font-semibold hover:bg-[#361F1A] transition-colors shadow-sm">
