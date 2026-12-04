@@ -8,6 +8,7 @@ import {
     Home,
     Sparkles,
     ShoppingBag,
+    MessageSquare,
 } from 'lucide-react'
 
 import { useAuth } from '../../../context/AuthContext'
@@ -30,6 +31,11 @@ const navigation = [
         label: 'Pesanan',
         path: '/buyer/orders',
         icon: ShoppingBag,
+    },
+    {
+        label: 'Chat',
+        path: '/buyer/chat',
+        icon: MessageSquare,
     },
     {
         label: 'Profil',
