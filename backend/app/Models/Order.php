@@ -1,3 +1,4 @@
+
 <?php
 
 namespace App\Models;
@@ -46,6 +47,8 @@ class Order extends Model
         return [
             'requested_quantity_kg' => 'decimal:2',
             'requested_pickup_date' => 'date',
+            'requested_time_from' => 'string',
+            'requested_time_to' => 'string',
             'confirmed_start_at' => 'datetime',
             'confirmed_end_at' => 'datetime',
             'accepted_at' => 'datetime',
@@ -56,11 +59,25 @@ class Order extends Model
         ];
     }
 
+    /**
+     * Buyer yang mengajukan permintaan.
+     */
+    public function buyer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'buyer_id');
+    }
+
+    /**
+     * Listing ampas kopi yang diminta.
+     */
     public function listing(): BelongsTo
     {
         return $this->belongsTo(Listing::class);
     }
 
+    /**
+     * Batch stok yang digunakan untuk permintaan.
+     */
     public function batch(): BelongsTo
     {
         return $this->belongsTo(
@@ -69,11 +86,9 @@ class Order extends Model
         );
     }
 
-    public function buyer(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'buyer_id');
-    }
-
+    /**
+     * Tujuan pemanfaatan ampas kopi.
+     */
     public function usageProfile(): BelongsTo
     {
         return $this->belongsTo(
@@ -82,11 +97,17 @@ class Order extends Model
         );
     }
 
+    /**
+     * Transaksi setelah pesanan selesai.
+     */
     public function transaction(): HasOne
     {
         return $this->hasOne(Transaction::class);
     }
 
+    /**
+     * Riwayat perubahan status pesanan.
+     */
     public function statusHistories(): HasMany
     {
         return $this->hasMany(OrderStatusHistory::class)

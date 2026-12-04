@@ -1,7 +1,9 @@
+
 <?php
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\V1\AdminSellerApprovalController;
 use App\Http\Controllers\Api\V1\SellerListingController;
@@ -14,10 +16,18 @@ use App\Http\Controllers\Api\V1\SellerProfileController;
 use App\Http\Controllers\Api\V1\SellerDashboardController;
 use App\Http\Controllers\Api\V1\SellerChatController;
 use App\Http\Controllers\Api\V1\BuyerListingController;
+use App\Http\Controllers\Api\V1\BuyerOrderController;
+use App\Http\Controllers\Api\V1\UsageProfileController;
+use App\Http\Controllers\Api\V1\BuyerLocationController;
+use App\Http\Controllers\Api\V1\RecommendationController;
+use App\Http\Controllers\Api\V1\BuyerProfileController;
+use App\Http\Controllers\Api\V1\BuyerEmailChangeController;
 
+// Informasi pengguna yang sedang login
 Route::get('/user', function (Request $request) {
     return $request->user();
 })->middleware('auth:sanctum');
+
 
 /**
  * API v1 EcoBrew - Informasi akun login.
@@ -25,8 +35,11 @@ Route::get('/user', function (Request $request) {
 Route::prefix('v1')
     ->middleware('auth:sanctum')
     ->group(function () {
+
         Route::get('/me', [AuthController::class, 'me']);
+
     });
+
 
 /**
  * API v1 EcoBrew - Admin.
@@ -74,7 +87,9 @@ Route::prefix('v1/admin')
             '/sellers/{id}/reject',
             [AdminSellerApprovalController::class, 'reject']
         );
+
     });
+
 
 /**
  * API v1 EcoBrew - Pengelolaan Seller.
@@ -189,7 +204,9 @@ Route::prefix('v1/seller')
             '/orders/{id}/complete',
             [SellerOrderController::class, 'complete']
         )->whereNumber('id');
+
     });
+
 
 /**
  * API v1 EcoBrew - Marketplace Buyer.
@@ -197,6 +214,12 @@ Route::prefix('v1/seller')
 Route::prefix('v1')
     ->middleware('auth:sanctum')
     ->group(function () {
+
+        // Mengambil daftar pesanan milik Buyer
+        Route::get(
+            '/orders',
+            [BuyerOrderController::class, 'index']
+        );
 
         // Beranda Buyer - Daftar ampas kopi tersedia
         Route::get(
@@ -209,4 +232,76 @@ Route::prefix('v1')
             '/listings/{id}',
             [BuyerListingController::class, 'show']
         )->whereNumber('id');
+
+        // Daftar tujuan penggunaan ampas kopi
+        Route::get(
+            '/usage-profiles',
+            [UsageProfileController::class, 'index']
+        );
+
+        // Mengajukan permintaan pengambilan ampas kopi
+        Route::post(
+            '/listings/{id}/orders',
+            [BuyerOrderController::class, 'store']
+        )->whereNumber('id');
+
+        // Rekomendasi berdasarkan koordinat
+        // dan kriteria kebutuhan Buyer
+        Route::post(
+            '/recommendations',
+            [RecommendationController::class, 'store']
+        );
+
+    });
+
+
+/**
+ * API v1 EcoBrew - Lokasi dan Profil Buyer.
+ */
+Route::prefix('v1/buyer')
+    ->middleware('auth:sanctum')
+    ->group(function () {
+
+        // Mengambil koordinat lokasi Buyer
+        Route::get(
+            '/location',
+            [BuyerLocationController::class, 'show']
+        );
+
+        // Menyimpan koordinat lokasi Buyer
+        Route::put(
+            '/location',
+            [BuyerLocationController::class, 'update']
+        );
+
+        // Mengambil profil dan statistik Buyer
+        Route::get(
+            '/profile',
+            [BuyerProfileController::class, 'show']
+        );
+
+        // Memperbarui informasi profil Buyer
+        Route::put(
+            '/profile',
+            [BuyerProfileController::class, 'update']
+        );
+
+        // Mengambil foto profil privat Buyer
+        Route::get(
+            '/profile/photo',
+            [BuyerProfileController::class, 'photo']
+        );
+
+        // Mengajukan perubahan email dan mengirim OTP
+        Route::post(
+            '/profile/email/request',
+            [BuyerEmailChangeController::class, 'requestChange']
+        );
+
+        // Memverifikasi OTP dan memperbarui email
+        Route::post(
+            '/profile/email/verify',
+            [BuyerEmailChangeController::class, 'verifyChange']
+        );
+
     });

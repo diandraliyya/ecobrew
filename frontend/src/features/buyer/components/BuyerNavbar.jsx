@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
     LogOut,
     UserRound,
@@ -12,6 +12,7 @@ import {
 
 import { useAuth } from '../../../context/AuthContext'
 import LogoutModal from './LogoutModal'
+import { getBuyerProfile, getBuyerProfilePhoto } from '../../../api/buyer'
 
 const navigation = [
     {
@@ -40,6 +41,55 @@ const navigation = [
 export default function BuyerNavbar() {
     const { user, logout } = useAuth()
     const navigate = useNavigate()
+    const { pathname } = useLocation()
+    const buyerId = user?.role === 'buyer' ? user.id : null
+    const editingProfile = pathname === '/buyer/profile/edit'
+    const [avatar, setAvatar] = useState(null)
+
+    // Muat foto saat akun berubah dan setelah keluar dari Edit Profil.
+    // Satu object URL dipakai untuk seluruh avatar desktop dan mobile.
+    useEffect(() => {
+        let cancelled = false
+        let objectUrl = null
+
+        setAvatar(null)
+
+        async function loadAvatar() {
+            try {
+                const result = await getBuyerProfile()
+                if (cancelled || !result?.data?.has_photo) return
+
+                const blob = await getBuyerProfilePhoto()
+                if (cancelled) return
+
+                objectUrl = URL.createObjectURL(blob)
+                setAvatar({ buyerId, src: objectUrl })
+            } catch {
+                // Jika foto belum tersedia, ikon akun tetap ditampilkan.
+                if (!cancelled) setAvatar(null)
+            }
+        }
+
+        if (buyerId != null) loadAvatar()
+
+        return () => {
+            cancelled = true
+            if (objectUrl) URL.revokeObjectURL(objectUrl)
+        }
+    }, [buyerId, editingProfile])
+
+    const photoSrc = avatar?.buyerId === buyerId ? avatar?.src : null
+
+    const renderAvatar = (iconSize) => photoSrc ? (
+        <img
+            src={photoSrc}
+            alt=""
+            className="w-full h-full object-cover rounded-full"
+            onError={() => setAvatar(null)}
+        />
+    ) : (
+        <UserRound size={iconSize} aria-hidden="true" />
+    )
 
     const [menuOpen, setMenuOpen] = useState(false)
     const [logoutOpen, setLogoutOpen] = useState(false)
@@ -164,7 +214,7 @@ export default function BuyerNavbar() {
                                 </div>
 
                                 <div className="w-10 h-10 rounded-full bg-[#361F1A] text-white flex items-center justify-center shrink-0">
-                                    <UserRound size={20} />
+                                    {renderAvatar(20)}
                                 </div>
                             </Link>
 
@@ -192,7 +242,7 @@ export default function BuyerNavbar() {
                                 aria-label="Buka profil"
                                 className="w-9 h-9 rounded-full bg-[#361F1A] text-white flex items-center justify-center"
                             >
-                                <UserRound size={18} />
+                                {renderAvatar(18)}
                             </Link>
 
                             {/* Hamburger Menu */}
@@ -232,7 +282,7 @@ export default function BuyerNavbar() {
                             <div className="flex items-center gap-3 px-3 py-3 mb-2 bg-[#FAF0E3] rounded-xl">
 
                                 <div className="w-10 h-10 rounded-full bg-[#361F1A] text-white flex items-center justify-center shrink-0">
-                                    <UserRound size={20} />
+                                    {renderAvatar(20)}
                                 </div>
 
                                 <div className="min-w-0">
