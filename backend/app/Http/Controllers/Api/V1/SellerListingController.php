@@ -296,6 +296,7 @@ class SellerListingController extends Controller
                         ->orderBy('id');
                 },
                 'batches',
+                'seller.sellerProfile',
             ])
             ->findOrFail($id);
 
@@ -324,9 +325,40 @@ class SellerListingController extends Controller
                 );
             });
 
+        $totalDistributedQuantity = $listing->batches
+            ->sum('quantity_distributed_kg');
+
+        $batches = $listing->batches
+            ->sortByDesc('collected_on')
+            ->values()
+            ->map(function ($batch): array {
+                $total = (float) $batch->quantity_total_kg;
+                $reserved = (float) $batch->quantity_reserved_kg;
+                $distributed = (float) $batch->quantity_distributed_kg;
+
+                return [
+                    'id' => $batch->id,
+                    'collected_on' => $batch->collected_on?->format('Y-m-d'),
+                    'quantity_total_kg' => number_format($total, 2, '.', ''),
+                    'quantity_reserved_kg' => number_format($reserved, 2, '.', ''),
+                    'quantity_distributed_kg' => number_format($distributed, 2, '.', ''),
+                    'quantity_available_kg' => number_format(
+                        max(0, $total - $reserved - $distributed),
+                        2,
+                        '.',
+                        ''
+                    ),
+                    'status' => $batch->status,
+                    'notes' => $batch->notes,
+                ];
+            });
+
         return response()->json([
             'data' => [
                 'id' => $listing->id,
+                'seller' => [
+                    'business_name' => $listing->seller?->sellerProfile?->business_name,
+                ],
                 'title' => $listing->title,
                 'description' => $listing->description,
                 'purity' => $listing->purity,
@@ -336,6 +368,8 @@ class SellerListingController extends Controller
                 'accumulation_cycle' => $listing->accumulation_cycle,
                 'nominal_quantity_kg' => $listing->nominal_quantity_kg,
                 'available_quantity_kg' => number_format($availableQuantity, 2, '.', ''),
+                'is_available' => $listing->status === 'active' && $availableQuantity > 0,
+                'total_distributed_quantity_kg' => number_format($totalDistributedQuantity, 2, '.', ''),
                 'price_per_kg' => $listing->price_per_kg,
                 'contribution_scheme' => $listing->contribution_scheme,
                 'pickup_address' => $listing->pickup_address,
@@ -348,6 +382,7 @@ class SellerListingController extends Controller
                 'status' => $listing->status,
                 'published_at' => $listing->published_at,
                 'images' => $images,
+                'batches' => $batches,
                 'created_at' => $listing->created_at,
                 'updated_at' => $listing->updated_at,
             ],

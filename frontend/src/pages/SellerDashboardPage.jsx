@@ -18,6 +18,7 @@ import {
 
 import SellerNavbar from '../components/layout/SellerNavbar'
 import api from '../services/api'
+import SellerPageHeader from '../components/layout/SellerPageHeader'
 
 // ==========================================
 // KONSTANTA
@@ -263,38 +264,28 @@ function SellerDashboardPage() {
         <div className="min-h-screen bg-[#FFF8F2] text-[#361F1A]">
             <SellerNavbar />
 
-            <main className="mx-auto max-w-[1500px] px-4 pb-12 pt-8 sm:px-7 lg:px-10">
+            <main className="seller-page-container">
 
                 {/* HEADER */}
-                <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-
-                    <div>
-                        <p className="mb-2 text-xs text-[#A18F82]">
-                            Penjual / Dashboard
-                        </p>
-
-                        <h1 className="text-2xl font-bold sm:text-3xl">
-                            Dashboard Penjualan
-                        </h1>
-
-                        <p className="mt-2 text-sm text-[#95867B]">
-                            Pantau performa usaha dan aktivitas penyaluran ampas kopi Anda.
-                        </p>
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={loadDashboard}
-                        disabled={refreshing}
-                        className="flex items-center gap-2 rounded-xl border border-[#E9DED4] bg-white px-4 py-2.5 text-sm font-semibold text-[#705B4D] transition hover:bg-[#F8F0E7] disabled:opacity-50"
-                    >
-                        <RefreshCw
-                            size={16}
-                            className={refreshing ? 'animate-spin' : ''}
-                        />
-                        Perbarui Data
-                    </button>
-                </div>
+                <SellerPageHeader
+                    current="Dashboard"
+                    title="Dashboard Penjualan"
+                    description="Pantau performa usaha dan aktivitas penyaluran ampas kopi Anda."
+                    action={
+                        <button
+                            type="button"
+                            onClick={loadDashboard}
+                            disabled={refreshing}
+                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E9DED4] bg-white px-4 text-sm font-semibold text-[#705B4D] transition hover:bg-[#F8F0E7] disabled:opacity-50"
+                        >
+                            <RefreshCw
+                                size={16}
+                                className={refreshing ? 'animate-spin' : ''}
+                            />
+                            Perbarui Data
+                        </button>
+                    }
+                />
 
                 {/* ERROR */}
                 {error && (

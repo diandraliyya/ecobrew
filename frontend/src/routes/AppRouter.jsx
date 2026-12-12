@@ -10,6 +10,7 @@ import LoginPage from '../pages/LoginPage'
 import SellerApprovalPage from '../pages/SellerApprovalPage'
 import ProtectedRoute from './ProtectedRoute'
 import SellerListingsPage from '../pages/SellerListingsPage'
+import SellerListingDetailPage from '../pages/SellerListingDetailPage'
 import { adminRoutes } from '../features/admin/routes'
 import { buyerRoutes } from '../features/buyer/routes'
 
@@ -19,6 +20,7 @@ import SellerOrdersPage from '../pages/SellerOrdersPage'
 import SellerChatPage from '../pages/SellerChatPage'
 import SellerProfilePage from '../pages/SellerProfilePage'
 import SellerProfileEditPage from '../pages/SellerProfileEditPage'
+import LandingPage from '../pages/LandingPage'
 
 // Halaman sementara untuk menguji navigasi
 function PlaceholderPage({ title }) {
@@ -64,7 +66,7 @@ function AppRouter() {
 
                 <Route
                     path="/"
-                    element={<PlaceholderPage title="Beranda EcoBrew" />}
+                    element={<LandingPage />}
                 />
 
                 <Route
@@ -126,6 +128,18 @@ function AppRouter() {
                             allowedStatuses={['active']}
                         >
                             <SellerAddListingPage />
+                        </ProtectedRoute>
+                    }
+                />
+
+                <Route
+                    path="/seller/listings/:id"
+                    element={
+                        <ProtectedRoute
+                            allowedRoles={['seller']}
+                            allowedStatuses={['active']}
+                        >
+                            <SellerListingDetailPage />
                         </ProtectedRoute>
                     }
                 />

@@ -8,7 +8,6 @@ import {
     ChevronRight,
     Clock3,
     ClipboardList,
-    Leaf,
     LoaderCircle,
     MapPin,
     Package,
@@ -23,8 +22,10 @@ import {
     ShieldCheck,
 } from 'lucide-react'
 
+import { useSearchParams } from 'react-router-dom'
 import SellerNavbar from '../components/layout/SellerNavbar'
 import api from '../services/api'
+import SellerPageHeader from '../components/layout/SellerPageHeader'
 
 // ==========================================
 // KONSTANTA DAN HELPER
@@ -43,19 +44,21 @@ const INITIAL_SUMMARY = {
 const TABS = [
     { key: 'all', label: 'Semua' },
     { key: 'pending', label: 'Menunggu Konfirmasi' },
+    { key: 'accepted', label: 'Perlu Dijadwalkan' },
     { key: 'scheduled', label: 'Terjadwal' },
     { key: 'completed', label: 'Selesai' },
-    { key: 'rejected', label: 'Ditolak' },
+    { key: 'rejected', label: 'Ditolak / Dibatalkan' },
 ]
 
 function formatDate(value) {
     if (!value) return '-'
 
-    const date = new Date(`${String(value).slice(0, 10)}T00:00:00`)
+    const date = new Date(`${String(value).slice(0, 10)}T00:00:00+07:00`)
 
     if (Number.isNaN(date.getTime())) return '-'
 
     return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -65,11 +68,12 @@ function formatDate(value) {
 function formatShortDate(value) {
     if (!value) return '-'
 
-    const date = new Date(`${String(value).slice(0, 10)}T00:00:00`)
+    const date = new Date(`${String(value).slice(0, 10)}T00:00:00+07:00`)
 
     if (Number.isNaN(date.getTime())) return '-'
 
     return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
         day: 'numeric',
         month: 'short',
     }).format(date)
@@ -81,6 +85,45 @@ function formatTime(value) {
     return String(value).slice(0, 5)
 }
 
+/**
+ * Memeriksa apakah batas akhir waktu usulan pengambilan sudah lewat
+ * berdasarkan zona waktu operasional EcoBrew (WIB).
+ */
+function hasRequestedPickupWindowPassed(order) {
+    const requestedDate = String(order.requested_pickup_date || '').slice(0, 10)
+
+    if (!requestedDate) return false
+
+    const [hour = '23', minute = '59', second = '59'] = String(
+        order.requested_time_to || '23:59:59'
+    ).split(':')
+
+    const requestedEndTime = [
+        hour.padStart(2, '0'),
+        minute.padStart(2, '0'),
+        (second || '00').padStart(2, '0'),
+    ].join(':')
+
+    const nowParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(new Date())
+
+    const part = type =>
+        nowParts.find(item => item.type === type)?.value || ''
+
+    const nowValue = `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}`
+    const requestedEndValue = `${requestedDate}T${requestedEndTime}`
+
+    return requestedEndValue <= nowValue
+}
+
 function formatDateTime(value) {
     if (!value) return '-'
 
@@ -89,6 +132,7 @@ function formatDateTime(value) {
     if (Number.isNaN(date.getTime())) return '-'
 
     return new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
         day: 'numeric',
         month: 'long',
         year: 'numeric',
@@ -104,11 +148,30 @@ function toDateTimeLocal(value) {
 
     if (Number.isNaN(date.getTime())) return ''
 
-    const localDate = new Date(
-        date.getTime() - date.getTimezoneOffset() * 60000
-    )
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(date)
 
-    return localDate.toISOString().slice(0, 16)
+    const part = type => parts.find(item => item.type === type)?.value || ''
+
+    return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}`
+}
+
+function toJakartaIso(value) {
+    if (!value) return ''
+
+    // datetime-local pada form penjual selalu dianggap sebagai waktu WIB (UTC+7).
+    const date = new Date(`${value}:00+07:00`)
+
+    return Number.isNaN(date.getTime())
+        ? ''
+        : date.toISOString()
 }
 
 function getStatusInfo(status) {
@@ -161,18 +224,28 @@ function getUsageLabel(profile) {
 }
 
 function getWeekDays() {
-    const today = new Date()
-    const monday = new Date(today)
+    const todayParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date())
 
-    monday.setHours(0, 0, 0, 0)
-    monday.setDate(
-        today.getDate() - ((today.getDay() + 6) % 7)
+    const part = type => todayParts.find(item => item.type === type)?.value || ''
+    const today = new Date(Date.UTC(
+        Number(part('year')),
+        Number(part('month')) - 1,
+        Number(part('day'))
+    ))
+
+    const monday = new Date(today)
+    monday.setUTCDate(
+        today.getUTCDate() - ((today.getUTCDay() + 6) % 7)
     )
 
     return Array.from({ length: 7 }, (_, index) => {
         const date = new Date(monday)
-        date.setDate(monday.getDate() + index)
-
+        date.setUTCDate(monday.getUTCDate() + index)
         return date
     })
 }
@@ -184,11 +257,16 @@ function getDateKey(value) {
 
     if (Number.isNaN(date.getTime())) return ''
 
-    const year = date.getFullYear()
-    const month = String(date.getMonth() + 1).padStart(2, '0')
-    const day = String(date.getDate()).padStart(2, '0')
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(date)
 
-    return `${year}-${month}-${day}`
+    const part = type => parts.find(item => item.type === type)?.value || ''
+
+    return `${part('year')}-${part('month')}-${part('day')}`
 }
 
 function getBuyerName(order) {
@@ -217,6 +295,8 @@ function OrderCard({
     const isPending = order.status === 'pending'
     const isAccepted = order.status === 'accepted'
     const isScheduled = order.status === 'scheduled'
+    const canCompleteAcceptedOrder =
+        isAccepted && hasRequestedPickupWindowPassed(order)
 
     return (
         <article className="rounded-2xl border border-[#F0E7DE] bg-white p-5 shadow-[0_3px_12px_rgba(78,52,46,0.035)] transition hover:shadow-[0_5px_18px_rgba(78,52,46,0.07)]">
@@ -408,80 +488,105 @@ function OrderCard({
             )}
 
             {/* Tombol aksi */}
-            <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[#F1EAE3] pt-4">
+            <div className="mt-5 flex flex-col gap-3 border-t border-[#F1EAE3] pt-4 sm:flex-row sm:items-end sm:justify-between">
 
+                {/* Tombol detail */}
                 <button
                     type="button"
                     onClick={() => onDetail(order)}
-                    className="rounded-lg border border-[#E8DDD2] px-3 py-2 text-xs font-semibold text-[#79564B] transition hover:bg-[#FAF4ED]"
+                    className="inline-flex min-h-10 items-center justify-center self-start rounded-lg border border-[#E8DDD2] px-4 py-2 text-xs font-semibold text-[#79564B] transition hover:bg-[#FAF4ED]"
                 >
                     Lihat Detail
                 </button>
 
-                <div className="ml-auto flex flex-wrap gap-2">
+                {/* Aksi pesanan */}
+                <div className="flex flex-col items-end gap-2">
 
-                    {isPending && (
-                        <>
-                            <button
-                                type="button"
-                                disabled={processing}
-                                onClick={() => onReject(order)}
-                                className="rounded-lg border border-[#E8C9C4] px-3 py-2 text-xs font-semibold text-[#A64C43] transition hover:bg-[#FBEFEC] disabled:opacity-50"
-                            >
-                                Tolak
-                            </button>
-
-                            <button
-                                type="button"
-                                disabled={processing}
-                                onClick={() => onAccept(order)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#47664C] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#38553D] disabled:opacity-50"
-                            >
-                                <CheckCircle2 size={14} />
-                                Terima
-                            </button>
-                        </>
+                    {isAccepted && canCompleteAcceptedOrder && (
+                        <p className="max-w-full text-right text-[10px] leading-4 text-[#9A681F]">
+                            Waktu usulan sudah lewat. Jika serah terima sudah dilakukan, tandai selesai.
+                        </p>
                     )}
 
-                    {isAccepted && (
-                        <button
-                            type="button"
-                            disabled={processing}
-                            onClick={() => onSchedule(order)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#47664C] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#38553D] disabled:opacity-50"
-                        >
-                            <CalendarClock size={14} />
-                            Atur Jadwal
-                        </button>
-                    )}
+                    <div className="flex flex-wrap items-center justify-end gap-2">
 
+                        {isPending && (
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={processing}
+                                    onClick={() => onReject(order)}
+                                    className="inline-flex min-h-10 items-center justify-center rounded-lg border border-[#E8C9C4] px-4 py-2 text-xs font-semibold text-[#A64C43] transition hover:bg-[#FBEFEC] disabled:opacity-50"
+                                >
+                                    Tolak
+                                </button>
 
-                    {isScheduled && (
-                        <>
-                            <button
-                                type="button"
-                                disabled={processing}
-                                onClick={() => onSchedule(order)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#FAF0E5] px-3 py-2 text-xs font-semibold text-[#79564B] transition hover:bg-[#F0E3D5] disabled:opacity-50"
-                            >
-                                <RefreshCw size={13} />
-                                Ubah Jadwal
-                            </button>
+                                <button
+                                    type="button"
+                                    disabled={processing}
+                                    onClick={() => onAccept(order)}
+                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#47664C] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#38553D] disabled:opacity-50"
+                                >
+                                    <CheckCircle2 size={14} />
+                                    Terima
+                                </button>
+                            </>
+                        )}
 
-                            <button
-                                type="button"
-                                disabled={processing}
-                                onClick={() => onComplete(order)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-[#47664C] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#38553D] disabled:opacity-50"
-                            >
-                                <CheckCircle2 size={14} />
-                                Selesaikan
-                            </button>
-                        </>
-                    )}
+                        {isAccepted && (
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={processing}
+                                    onClick={() => onSchedule(order)}
+                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#FAF0E5] px-4 py-2 text-xs font-semibold text-[#79564B] transition hover:bg-[#F0E3D5] disabled:opacity-50"
+                                >
+                                    <CalendarClock size={14} />
+                                    {canCompleteAcceptedOrder
+                                        ? 'Jadwalkan Ulang'
+                                        : 'Atur Jadwal'}
+                                </button>
 
+                                {canCompleteAcceptedOrder && (
+                                    <button
+                                        type="button"
+                                        disabled={processing}
+                                        onClick={() => onComplete(order)}
+                                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#47664C] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#38553D] disabled:opacity-50"
+                                    >
+                                        <CheckCircle2 size={14} />
+                                        Tandai Selesai
+                                    </button>
+                                )}
+                            </>
+                        )}
+
+                        {isScheduled && (
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={processing}
+                                    onClick={() => onSchedule(order)}
+                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#FAF0E5] px-4 py-2 text-xs font-semibold text-[#79564B] transition hover:bg-[#F0E3D5] disabled:opacity-50"
+                                >
+                                    <RefreshCw size={14} />
+                                    Ubah Jadwal
+                                </button>
+
+                                <button
+                                    type="button"
+                                    disabled={processing}
+                                    onClick={() => onComplete(order)}
+                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#47664C] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#38553D] disabled:opacity-50"
+                                >
+                                    <CheckCircle2 size={14} />
+                                    Tandai Selesai
+                                </button>
+                            </>
+                        )}
+
+                    </div>
                 </div>
-
             </div>
 
         </article>
@@ -538,6 +643,7 @@ function WeeklySchedule({ orders }) {
                     const isToday = dateKey === todayKey
 
                     const dayName = new Intl.DateTimeFormat('id-ID', {
+                        timeZone: 'Asia/Jakarta',
                         weekday: 'short',
                     }).format(date)
 
@@ -555,7 +661,7 @@ function WeeklySchedule({ orders }) {
                             </span>
 
                             <span className="mt-1 text-xs font-bold">
-                                {date.getDate()}
+                                {date.getUTCDate()}
                             </span>
 
                             <span className={`mt-1 h-1.5 w-1.5 rounded-full ${count > 0
@@ -633,6 +739,9 @@ function WeeklySchedule({ orders }) {
 // ==========================================
 
 function SellerOrdersPage() {
+    const [searchParams] = useSearchParams()
+    const listingIdFilter = searchParams.get('listing_id') || ''
+
     const [orders, setOrders] = useState([])
     const [summary, setSummary] = useState(INITIAL_SUMMARY)
 
@@ -665,6 +774,10 @@ function SellerOrdersPage() {
         notes: '',
     })
 
+    useEffect(() => {
+        setPage(1)
+    }, [listingIdFilter])
+
     // ======================================
     // FETCH DATA PESANAN
     // ======================================
@@ -684,6 +797,7 @@ function SellerOrdersPage() {
                             page,
                             per_page: 50,
                             sort: sortOrder,
+                            ...(listingIdFilter ? { listing_id: listingIdFilter } : {}),
                         },
                     }
                 )
@@ -726,7 +840,7 @@ function SellerOrdersPage() {
         return () => {
             cancelled = true
         }
-    }, [page, sortOrder, refreshKey])
+    }, [page, sortOrder, refreshKey, listingIdFilter])
 
     // ======================================
     // FILTER TAB DAN PENCARIAN
@@ -741,9 +855,15 @@ function SellerOrdersPage() {
             )
         }
 
+        if (activeTab === 'accepted') {
+            result = result.filter(order =>
+                order.status === 'accepted'
+            )
+        }
+
         if (activeTab === 'scheduled') {
             result = result.filter(order =>
-                ['accepted', 'scheduled'].includes(order.status)
+                order.status === 'scheduled'
             )
         }
 
@@ -781,7 +901,8 @@ function SellerOrdersPage() {
     const tabCounts = {
         all: summary.total,
         pending: summary.pending,
-        scheduled: summary.accepted + summary.scheduled,
+        accepted: summary.accepted,
+        scheduled: summary.scheduled,
         completed: summary.completed,
         rejected: summary.rejected + summary.cancelled,
     }
@@ -838,6 +959,7 @@ function SellerOrdersPage() {
 
     function openRejectDialog(order) {
         setRejectionReason('')
+        setError('')
         setDialog({
             type: 'reject',
             order,
@@ -935,6 +1057,24 @@ function SellerOrdersPage() {
 
         if (!dialog?.order) return
 
+        const startAt = toJakartaIso(scheduleForm.confirmed_start_at)
+        const endAt = toJakartaIso(scheduleForm.confirmed_end_at)
+
+        if (!startAt || !endAt) {
+            setError('Lengkapi tanggal dan waktu penjemputan dengan benar.')
+            return
+        }
+
+        if (new Date(startAt).getTime() < Date.now()) {
+            setError('Waktu mulai penjemputan tidak boleh berada di masa lalu.')
+            return
+        }
+
+        if (new Date(endAt).getTime() <= new Date(startAt).getTime()) {
+            setError('Waktu selesai harus lebih akhir daripada waktu mulai.')
+            return
+        }
+
         const orderId = dialog.order.id
 
         setProcessingId(orderId)
@@ -943,7 +1083,11 @@ function SellerOrdersPage() {
         try {
             const response = await api.patch(
                 `/api/v1/seller/orders/${orderId}/schedule`,
-                scheduleForm
+                {
+                    ...scheduleForm,
+                    confirmed_start_at: startAt,
+                    confirmed_end_at: endAt,
+                }
             )
 
             setNotice(
@@ -1059,61 +1203,42 @@ function SellerOrdersPage() {
 
             <SellerNavbar />
 
-            <main className="mx-auto w-full max-w-[1500px] px-4 py-8 sm:px-7 lg:px-10">
+            <main className="seller-page-container">
 
                 {/* Header halaman */}
-                <div className="flex flex-wrap items-start justify-between gap-4">
 
-                    <div>
-                        <div className="flex items-center gap-2 text-xs font-medium text-[#A18A7C]">
-                            <span>Penjual</span>
-                            <ChevronRight size={12} />
-                            <span className="text-[#79564B]">
-                                Pesanan
-                            </span>
-                        </div>
-
-                        <h1 className="mt-3 text-2xl font-bold tracking-tight text-[#361F1A] sm:text-3xl">
-                            Pesanan & Permintaan Masuk
-                        </h1>
-
-                        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#8D7770]">
-                            Kelola permintaan pengambilan ampas kopi,
-                            konfirmasi pesanan, dan atur jadwal
-                            penjemputan dari Pembeli.
-                        </p>
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={refreshOrders}
-                        disabled={loading}
-                        className="inline-flex items-center gap-2 rounded-xl border border-[#E8DDD2] bg-white px-4 py-2.5 text-xs font-semibold text-[#79564B] transition hover:bg-[#FAF4ED] disabled:opacity-50"
-                    >
-                        <RefreshCw
-                            size={14}
-                            className={loading ? 'animate-spin' : ''}
-                        />
-                        Segarkan
-                    </button>
-
-                </div>
+                <SellerPageHeader
+                    current="Pesanan"
+                    title="Pesanan & Permintaan Masuk"
+                    description={
+                        listingIdFilter
+                            ? 'Menampilkan permintaan yang terkait dengan listing yang dipilih.'
+                            : 'Kelola permintaan pengambilan ampas kopi, konfirmasi pesanan, dan atur jadwal penjemputan dari Pembeli.'
+                    }
+                    action={
+                        <button
+                            type="button"
+                            onClick={refreshOrders}
+                            disabled={loading}
+                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E8DDD2] bg-white px-4 text-sm font-semibold text-[#79564B] transition hover:bg-[#FAF4ED] disabled:opacity-50"
+                        >
+                            <RefreshCw
+                                size={15}
+                                className={loading ? 'animate-spin' : ''}
+                            />
+                            Segarkan
+                        </button>
+                    }
+                />
 
                 {/* Ringkasan */}
-                <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
 
                     <div className="rounded-2xl border border-[#F0E7DE] bg-white p-4">
                         <div className="flex items-center justify-between">
-                            <p className="text-xs text-[#948078]">
-                                Total Permintaan
-                            </p>
-
-                            <ClipboardList
-                                size={18}
-                                className="text-[#9A7965]"
-                            />
+                            <p className="text-xs text-[#948078]">Total Permintaan</p>
+                            <ClipboardList size={18} className="text-[#9A7965]" />
                         </div>
-
                         <p className="mt-2 text-2xl font-bold text-[#361F1A]">
                             {summary.total}
                         </p>
@@ -1121,16 +1246,9 @@ function SellerOrdersPage() {
 
                     <div className="rounded-2xl border border-[#F0E7DE] bg-white p-4">
                         <div className="flex items-center justify-between">
-                            <p className="text-xs text-[#948078]">
-                                Menunggu Konfirmasi
-                            </p>
-
-                            <Clock3
-                                size={18}
-                                className="text-[#B3843D]"
-                            />
+                            <p className="text-xs text-[#948078]">Menunggu Konfirmasi</p>
+                            <Clock3 size={18} className="text-[#B3843D]" />
                         </div>
-
                         <p className="mt-2 text-2xl font-bold text-[#A47732]">
                             {summary.pending}
                         </p>
@@ -1138,17 +1256,20 @@ function SellerOrdersPage() {
 
                     <div className="rounded-2xl border border-[#F0E7DE] bg-white p-4">
                         <div className="flex items-center justify-between">
-                            <p className="text-xs text-[#948078]">
-                                Terjadwal
-                            </p>
-
-                            <Truck
-                                size={18}
-                                className="text-[#47664C]"
-                            />
+                            <p className="text-xs text-[#948078]">Perlu Dijadwalkan</p>
+                            <CalendarClock size={18} className="text-[#47664C]" />
                         </div>
-
                         <p className="mt-2 text-2xl font-bold text-[#47664C]">
+                            {summary.accepted}
+                        </p>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#F0E7DE] bg-white p-4">
+                        <div className="flex items-center justify-between">
+                            <p className="text-xs text-[#948078]">Jadwal Terkonfirmasi</p>
+                            <Truck size={18} className="text-[#42648E]" />
+                        </div>
+                        <p className="mt-2 text-2xl font-bold text-[#42648E]">
                             {summary.scheduled}
                         </p>
                     </div>
@@ -1527,6 +1648,12 @@ function SellerOrdersPage() {
                             className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-[#504442] outline-none focus:border-[#A98A72] focus:ring-2 focus:ring-[#A98A72]/10"
                         />
 
+                        {error && (
+                            <p role="alert" className="mt-3 rounded-lg bg-[#FFF0ED] p-3 text-xs text-[#A64C43]">
+                                {error}
+                            </p>
+                        )}
+
                         <div className="mt-5 flex justify-end gap-2">
                             <button
                                 type="button"
@@ -1663,6 +1790,12 @@ function SellerOrdersPage() {
                             </div>
 
                         </div>
+
+                        {error && (
+                            <p role="alert" className="mt-4 rounded-lg bg-[#FFF0ED] p-3 text-xs text-[#A64C43]">
+                                {error}
+                            </p>
+                        )}
 
                         <div className="mt-6 flex justify-end gap-2">
                             <button
@@ -1814,9 +1947,9 @@ function SellerOrdersPage() {
                         {/* Informasi */}
                         <div className="mt-4 rounded-xl border border-[#DCE8D9] bg-[#F7FAF5] p-3">
                             <p className="text-[11px] leading-5 text-[#536B50]">
-                                Setelah dikonfirmasi, status pesanan berubah
-                                menjadi Selesai, stok batch diperbarui, dan
-                                transaksi penyaluran dicatat.
+                                {dialog.order.status === 'accepted'
+                                    ? 'Waktu usulan pengambilan sudah terlewati. Lanjutkan hanya jika ampas kopi benar-benar sudah diserahkan kepada Pembeli. Setelah dikonfirmasi, stok batch diperbarui dan transaksi penyaluran dicatat.'
+                                    : 'Gunakan setelah serah terima fisik benar-benar selesai. Setelah dikonfirmasi, status pesanan berubah menjadi Selesai, stok batch diperbarui, dan transaksi penyaluran dicatat.'}
                             </p>
                         </div>
 
@@ -1841,7 +1974,7 @@ function SellerOrdersPage() {
 
                                 {processingId
                                     ? 'Memproses...'
-                                    : 'Konfirmasi Selesai'}
+                                    : 'Konfirmasi Serah Terima'}
                             </button>
 
                         </div>
@@ -1948,6 +2081,40 @@ function SellerOrdersPage() {
                                     {dialog.order.buyer_note || 'Tidak ada catatan.'}
                                 </p>
                             </div>
+
+                            {dialog.order.transaction && (
+                                <div className="rounded-xl border border-[#DCE8D9] bg-[#F7FAF5] p-4">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-[#47664C]">
+                                        Informasi Penyaluran
+                                    </p>
+
+                                    <div className="mt-3 grid grid-cols-2 gap-3">
+                                        <div>
+                                            <p className="text-[10px] text-[#8A9A84]">
+                                                Jumlah diserahkan
+                                            </p>
+                                            <p className="mt-1 text-sm font-bold text-[#365B3D]">
+                                                {Number(dialog.order.transaction.delivered_quantity_kg || 0).toLocaleString('id-ID')} kg
+                                            </p>
+                                        </div>
+
+                                        <div>
+                                            <p className="text-[10px] text-[#8A9A84]">
+                                                Waktu selesai
+                                            </p>
+                                            <p className="mt-1 text-xs font-semibold text-[#365B3D]">
+                                                {formatDateTime(dialog.order.transaction.completed_at)}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    {dialog.order.transaction.notes && (
+                                        <p className="mt-3 text-xs leading-5 text-[#536B50]">
+                                            {dialog.order.transaction.notes}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
 
                             {dialog.order.rejection_reason && (
                                 <div>

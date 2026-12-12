@@ -11,6 +11,7 @@ import {
 
 import SellerNavbar from '../components/layout/SellerNavbar'
 import { useAuth } from '../context/AuthContext'
+import SellerPageHeader from '../components/layout/SellerPageHeader'
 
 import {
     getSellerConversations,
@@ -200,7 +201,7 @@ function SellerChatPage() {
                         setConversations((current) =>
                             current.map((conversation) =>
                                 Number(conversation.id) ===
-                                Number(activeConversationId)
+                                    Number(activeConversationId)
                                     ? {
                                         ...conversation,
                                         unread_count: 0,
@@ -285,7 +286,7 @@ function SellerChatPage() {
                 current
                     .map((conversation) =>
                         Number(conversation.id) ===
-                        Number(activeConversationId)
+                            Number(activeConversationId)
                             ? {
                                 ...conversation,
                                 last_message: sentMessage.body,
@@ -336,38 +337,28 @@ function SellerChatPage() {
         <div className="min-h-screen bg-[#FFF8F2]">
             <SellerNavbar />
 
-            <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-7 lg:px-10">
+            <main className="seller-page-container">
 
                 {/* PAGE HEADER */}
-                <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <p className="mb-2 text-sm text-[#A3988C]">
-                            Penjual / Chat
-                        </p>
-
-                        <h1 className="text-3xl font-bold text-[#3B211C]">
-                            Chat
-                        </h1>
-
-                        <p className="mt-1 text-sm text-[#968A80]">
-                            Komunikasikan kebutuhan dan koordinasi
-                            penjemputan ampas kopi dengan Pembeli.
-                        </p>
-                    </div>
-
-                    <button
-                        type="button"
-                        onClick={handleRefresh}
-                        disabled={refreshing}
-                        className="flex items-center gap-2 rounded-xl border border-[#E9DFD5] bg-white px-4 py-2.5 text-sm font-medium text-[#6A554B] transition hover:bg-[#F8F0E7] disabled:opacity-50"
-                    >
-                        <RefreshCw
-                            size={16}
-                            className={refreshing ? 'animate-spin' : ''}
-                        />
-                        Perbarui
-                    </button>
-                </div>
+                <SellerPageHeader
+                    current="Chat"
+                    title="Chat"
+                    description="Komunikasikan kebutuhan dan koordinasi penjemputan ampas kopi dengan Pembeli."
+                    action={
+                        <button
+                            type="button"
+                            onClick={handleRefresh}
+                            disabled={refreshing}
+                            className="inline-flex h-10 items-center gap-2 rounded-xl border border-[#E9DFD5] bg-white px-4 text-sm font-semibold text-[#6A554B] transition hover:bg-[#F8F0E7] disabled:opacity-50"
+                        >
+                            <RefreshCw
+                                size={16}
+                                className={refreshing ? 'animate-spin' : ''}
+                            />
+                            Perbarui
+                        </button>
+                    }
+                />
 
                 {pageError && (
                     <div
@@ -435,11 +426,10 @@ function SellerChatPage() {
                                                     conversation.id
                                                 )
                                             }
-                                            className={`flex w-full items-start gap-3 border-b border-[#F4EEE8] px-4 py-4 text-left transition hover:bg-[#FAF5EF] ${
-                                                isActive
+                                            className={`flex w-full items-start gap-3 border-b border-[#F4EEE8] px-4 py-4 text-left transition hover:bg-[#FAF5EF] ${isActive
                                                     ? 'border-l-4 border-l-[#4E342E] bg-[#F8F0E7]'
                                                     : 'border-l-4 border-l-transparent'
-                                            }`}
+                                                }`}
                                         >
                                             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EDE0D2] font-semibold text-[#725747]">
                                                 {getInitials(
@@ -511,11 +501,10 @@ function SellerChatPage() {
                                     </div>
 
                                     <span
-                                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
-                                            conversationClosed
+                                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${conversationClosed
                                                 ? 'bg-gray-100 text-gray-500'
                                                 : 'bg-[#EDF4E9] text-[#657A5C]'
-                                        }`}
+                                            }`}
                                     >
                                         {conversationClosed ? 'Ditutup' : 'Aktif'}
                                     </span>
@@ -578,11 +567,10 @@ function SellerChatPage() {
                                             return (
                                                 <div
                                                     key={message.id}
-                                                    className={`flex items-end gap-2 ${
-                                                        isOwnMessage
+                                                    className={`flex items-end gap-2 ${isOwnMessage
                                                             ? 'justify-end'
                                                             : 'justify-start'
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {!isOwnMessage && (
                                                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EDE0D2] text-xs font-semibold text-[#725747]">
@@ -593,22 +581,20 @@ function SellerChatPage() {
                                                     )}
 
                                                     <div
-                                                        className={`max-w-[80%] rounded-2xl px-4 py-3 shadow-sm ${
-                                                            isOwnMessage
+                                                        className={`max-w-[80%] rounded-2xl px-4 py-3 shadow-sm ${isOwnMessage
                                                                 ? 'rounded-br-md bg-[#4E342E] text-white'
                                                                 : 'rounded-bl-md bg-[#F8EFE5] text-[#3B211C]'
-                                                        }`}
+                                                            }`}
                                                     >
                                                         <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
                                                             {message.body}
                                                         </p>
 
                                                         <div
-                                                            className={`mt-2 flex items-center justify-end gap-1 text-[10px] ${
-                                                                isOwnMessage
+                                                            className={`mt-2 flex items-center justify-end gap-1 text-[10px] ${isOwnMessage
                                                                     ? 'text-[#E4D3CA]'
                                                                     : 'text-[#9A8D82]'
-                                                            }`}
+                                                                }`}
                                                         >
                                                             {formatMessageTime(
                                                                 message.created_at

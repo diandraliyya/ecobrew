@@ -21,7 +21,16 @@ class SellerOrderController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $sellerId = (int) $request->user()->id;
+
         $validated = $request->validate([
+            'listing_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('listings', 'id')->where(
+                    fn ($query) => $query->where('seller_id', $sellerId)
+                ),
+            ],
             'status' => [
                 'nullable',
                 Rule::in([
@@ -40,9 +49,11 @@ class SellerOrderController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
-        $sellerId = (int) $request->user()->id;
-
         $baseQuery = $this->sellerOrdersQuery($sellerId);
+
+        if (!empty($validated['listing_id'])) {
+            $baseQuery->where('listing_id', $validated['listing_id']);
+        }
 
         // Ringkasan jumlah pesanan berdasarkan status.
         $statusCounts = (clone $baseQuery)
@@ -383,9 +394,32 @@ class SellerOrderController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($order->status !== Order::STATUS_SCHEDULED) {
+            // Pesanan terjadwal dapat diselesaikan setelah serah terima.
+            // Untuk pesanan yang sudah diterima tetapi belum sempat dijadwalkan,
+            // penjual boleh mencatat penyelesaian jika batas waktu usulan pembeli
+            // sudah lewat dan serah terima memang telah dilakukan.
+            $requestedPickupDate = $order->getRawOriginal('requested_pickup_date');
+            $requestedPickupTime = $order->requested_time_to ?: '23:59:59';
+            $requestedPickupEnd = $requestedPickupDate
+                ? new \DateTimeImmutable(
+                    $requestedPickupDate . ' ' . $requestedPickupTime,
+                    new \DateTimeZone('Asia/Jakarta')
+                )
+                : null;
+
+            $pickupWindowHasPassed = $requestedPickupEnd !== null
+                && new \DateTimeImmutable('now', new \DateTimeZone('Asia/Jakarta')) >= $requestedPickupEnd;
+
+            $canCompleteAcceptedOrder =
+                $order->status === Order::STATUS_ACCEPTED
+                && $pickupWindowHasPassed;
+
+            if (
+                $order->status !== Order::STATUS_SCHEDULED
+                && !$canCompleteAcceptedOrder
+            ) {
                 throw ValidationException::withMessages([
-                    'status' => 'Hanya pesanan yang sudah terjadwal yang dapat diselesaikan.',
+                    'status' => 'Pesanan hanya dapat diselesaikan setelah waktu usulan pengambilan terlewati atau jadwal penjemputan dikonfirmasi.',
                 ]);
             }
 
@@ -461,12 +495,16 @@ class SellerOrderController extends Controller
             ]);
 
             // Catat riwayat perubahan status.
+            $historyReason = $previousStatus === Order::STATUS_ACCEPTED
+                ? 'Penyaluran diselesaikan berdasarkan waktu usulan pengambilan yang telah terlewati.'
+                : 'Penyaluran pesanan berhasil diselesaikan.';
+
             $this->recordStatusHistory(
                 $order,
                 $previousStatus,
                 Order::STATUS_COMPLETED,
                 $sellerId,
-                'Penyaluran pesanan berhasil diselesaikan.'
+                $historyReason
             );
 
             return $order;

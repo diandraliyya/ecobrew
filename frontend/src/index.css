@@ -38,3 +38,26 @@
   }
 
 }
+
+/* =====================================
+   SELLER PAGE LAYOUT
+===================================== */
+
+.seller-page-container {
+    width: 100%;
+    max-width: 1500px;
+    margin-inline: auto;
+    padding: 2rem 1rem 3rem;
+}
+
+@media (min-width: 640px) {
+    .seller-page-container {
+        padding-inline: 1.75rem;
+    }
+}
+
+@media (min-width: 1024px) {
+    .seller-page-container {
+        padding-inline: 2.5rem;
+    }
+}

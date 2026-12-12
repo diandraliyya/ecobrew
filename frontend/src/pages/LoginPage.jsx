@@ -13,6 +13,7 @@ import {
     Quote,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import AuthNavbar from '../components/layout/AuthNavbar'
 
 const inputClass =
     'login-field w-full rounded-xl border border-transparent bg-[#FFF3E8] py-3.5 pl-12 pr-12 text-base text-[#361F1A] outline-none transition focus:border-[#A7897B] focus:ring-2 focus:ring-[#A7897B]/20'
@@ -110,43 +111,7 @@ function LoginPage() {
         <div className="min-h-screen bg-[#FFF8F2] font-sans text-[#361F1A]">
 
             {/* Navbar */}
-            <header className="border-b border-[#F0E7DF] bg-[#FFF7EE]">
-                <nav className="mx-auto flex h-20 max-w-[1400px] items-center justify-between px-5 sm:px-8 lg:px-12">
-
-                    <Link
-                        to="/"
-                        className="flex items-center gap-3"
-                        aria-label="EcoBrew - Beranda"
-                    >
-                        <img
-                            src="/images/ecobrew-logo.png"
-                            alt="Logo EcoBrew"
-                            className="h-9 w-9 object-contain"
-                        />
-
-                        <span className="text-xl font-bold tracking-tight">
-                            EcoBrew
-                        </span>
-                    </Link>
-
-                    <div className="flex items-center gap-4 text-sm font-semibold sm:gap-7">
-                        <Link
-                            to="/"
-                            className="hover:text-[#7C5B4F]"
-                        >
-                            Kembali
-                        </Link>
-
-                        <Link
-                            to="/register"
-                            className="inline-flex items-center gap-2 rounded-lg bg-[#F3E9E0] px-4 py-3 transition hover:bg-[#EADACE]"
-                        >
-                            Daftar Akun <ArrowRight size={16} />
-                        </Link>
-                    </div>
-
-                </nav>
-            </header>
+            <AuthNavbar page="login" />
 
             {/* Konten Utama */}
             <main className="px-4 py-8 sm:px-6 sm:py-10 lg:px-8 lg:py-14">

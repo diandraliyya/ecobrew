@@ -8,7 +8,6 @@ import {
     ArrowUpDown,
     Image as ImageIcon,
     MapPin,
-    Clock3,
     ChevronLeft,
     ChevronRight,
     RefreshCw,
@@ -19,6 +18,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import SellerNavbar from '../components/layout/SellerNavbar'
 import api from '../services/api'
+import SellerPageHeader from '../components/layout/SellerPageHeader'
 
 // ==========================================
 // FORMAT DATA
@@ -40,20 +40,6 @@ function formatKg(value) {
 
 function formatTime(value) {
     return value ? String(value).slice(0, 5) : '-'
-}
-
-function formatDate(value) {
-    if (!value) return '-'
-
-    const date = new Date(value)
-
-    if (Number.isNaN(date.getTime())) return '-'
-
-    return date.toLocaleDateString('id-ID', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-    })
 }
 
 // ==========================================
@@ -106,8 +92,11 @@ function getCycleLabel(listing) {
         : 'Per Batch'
 }
 
+// Label spesifikasi yang digunakan oleh kartu listing.
+// Fungsi ini harus tersedia di file ini karena ListingCard
+// dirender langsung dari halaman Listing Saya.
 function getPurityLabel(listing) {
-    if (listing.purity === 'pure') {
+    if (listing?.purity === 'pure') {
         return 'Murni (100% Bubuk)'
     }
 
@@ -119,24 +108,22 @@ function getPurityLabel(listing) {
         other: 'Bahan Lain',
     }
 
-    const mixture = (listing.mixture_materials || [])
+    const mixture = (listing?.mixture_materials || [])
         .map(item => materials[item] || item)
         .join(', ')
 
-    return mixture
-        ? `Campuran (${mixture})`
-        : 'Campuran'
+    return mixture ? `Campuran (${mixture})` : 'Campuran'
 }
 
 function getMoistureLabel(value) {
-    return value === 'wet'
-        ? 'Basah (Segar Mesin)'
-        : 'Kering (Jemur Alami)'
+    if (value === 'wet') return 'Basah (Segar Mesin)'
+    if (value === 'dry') return 'Kering (Jemur / Oven)'
+    return 'Belum dicatat'
 }
 
 function getScheduleLabel(days) {
     if (!Array.isArray(days) || days.length === 0) {
-        return '-'
+        return 'Belum ditentukan'
     }
 
     const dayNames = {
@@ -149,15 +136,26 @@ function getScheduleLabel(days) {
         7: 'Min',
     }
 
-    const sorted = [...new Set(days)]
+    const sorted = [...new Set(days.map(Number))]
+        .filter(day => day >= 1 && day <= 7)
         .sort((a, b) => a - b)
 
     if (sorted.length === 7) return 'Setiap Hari'
 
-    return sorted
-        .map(day => dayNames[day])
-        .filter(Boolean)
-        .join(', ')
+    return sorted.map(day => dayNames[day]).filter(Boolean).join(', ') || 'Belum ditentukan'
+}
+
+function DetailItem({ label, children }) {
+    return (
+        <div className="min-w-0">
+            <p className="mb-0.5 text-[10px] leading-4 text-[#76665D] sm:text-[11px]">
+                {label}
+            </p>
+            <p className="break-words text-[11px] font-medium leading-[15px] text-[#361F1A] sm:text-xs">
+                {children || '-'}
+            </p>
+        </div>
+    )
 }
 
 function getPrimaryImage(listing) {
@@ -166,24 +164,6 @@ function getPrimaryImage(listing) {
         listing.images?.find(image => image.is_primary)?.url ||
         listing.images?.[0]?.url ||
         null
-    )
-}
-
-// ==========================================
-// KOMPONEN INFORMASI KECIL
-// ==========================================
-
-function DetailItem({ label, children }) {
-    return (
-        <div className="min-w-0">
-            <p className="mb-0.5 text-[10px] leading-4 text-[#76665D] sm:text-[11px]">
-                {label}
-            </p>
-
-            <p className="break-words text-[11px] font-medium leading-[15px] text-[#361F1A] sm:text-xs">
-                {children || '-'}
-            </p>
-        </div>
     )
 }
 
@@ -337,8 +317,8 @@ function ListingCard({
                         onClick={onToggleStatus}
                         disabled={isUpdatingStatus}
                         className={`ml-auto inline-flex items-center gap-1 rounded-md px-2 py-1.5 text-[10px] font-medium disabled:cursor-wait disabled:opacity-50 ${isActive
-                                ? 'text-[#504442] hover:bg-[#F5ECE2]'
-                                : 'bg-[#506B55] text-white hover:bg-[#405844]'
+                            ? 'text-[#504442] hover:bg-[#F5ECE2]'
+                            : 'bg-[#506B55] text-white hover:bg-[#405844]'
                             }`}
                     >
                         {isUpdatingStatus ? (
@@ -363,205 +343,6 @@ function ListingCard({
     )
 }
 
-// ==========================================
-// HALAMAN LISTING SAYA
-// ==========================================
-
-
-function ListingDetailModal({
-    open,
-    loading,
-    error,
-    listing,
-    onClose,
-}) {
-    if (!open) return null
-
-    const images = Array.isArray(listing?.images)
-        ? listing.images
-        : []
-
-    const contributionLabel = (value) => {
-        if (!value) return '-'
-
-        const normalized = String(value).toLowerCase()
-
-        if (['free', 'gratis', 'donation', 'donasi'].includes(normalized)) {
-            return 'Gratis (Donasi Sirkular)'
-        }
-
-        if (['paid', 'berbayar', 'paid_light'].includes(normalized)) {
-            return 'Berbayar Ringan'
-        }
-
-        return String(value).replaceAll('_', ' ')
-    }
-
-    const details = listing ? [
-        {
-            label: 'Jumlah Rutin',
-            value: formatKg(listing.nominal_quantity_kg),
-        },
-        {
-            label: 'Stok Tersedia',
-            value: formatKg(listing.available_quantity_kg),
-        },
-        {
-            label: 'Pemilahan',
-            value: getPurityLabel(listing),
-        },
-        {
-            label: 'Kondisi Ampas',
-            value: getMoistureLabel(listing.moisture_condition),
-        },
-        {
-            label: 'Skema Kontribusi',
-            value: contributionLabel(listing.contribution_scheme),
-        },
-        {
-            label: 'Harga per Kilogram',
-            value: listing.price_per_kg != null
-                ? `Rp ${Number(listing.price_per_kg).toLocaleString('id-ID')}`
-                : '-',
-        },
-        {
-            label: 'Jadwal Pengambilan',
-            value: getScheduleLabel(listing.pickup_days),
-        },
-        {
-            label: 'Jam Pengambilan',
-            value: `${formatTime(listing.pickup_time_from)} - ${formatTime(listing.pickup_time_to)} WIB`,
-        },
-        {
-            label: 'Status',
-            value: listing.status === 'active' ? 'Aktif' : 'Nonaktif',
-        },
-        {
-            label: 'Alamat Pengambilan',
-            value: listing.pickup_address || '-',
-        },
-        {
-            label: 'Catatan Lokasi',
-            value: listing.pickup_note || '-',
-        },
-        {
-            label: 'Koordinat',
-            value: listing.pickup_latitude != null &&
-                listing.pickup_longitude != null
-                ? `${listing.pickup_latitude}, ${listing.pickup_longitude}`
-                : 'Belum tersedia',
-        },
-    ] : []
-
-    return (
-        <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
-            onMouseDown={(event) => {
-                if (event.target === event.currentTarget) onClose()
-            }}
-        >
-            <div
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="listing-detail-title"
-                className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-[#FFF8F2] shadow-2xl"
-            >
-                <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#EFE6DE] bg-white px-6 py-4">
-                    <h2
-                        id="listing-detail-title"
-                        className="text-lg font-bold text-[#361F1A]"
-                    >
-                        Detail Listing
-                    </h2>
-
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-lg px-3 py-1 text-xl text-[#79564B] hover:bg-[#F5ECE2]"
-                        aria-label="Tutup detail"
-                    >
-                        ×
-                    </button>
-                </div>
-
-                <div className="space-y-5 p-6">
-                    {loading && (
-                        <p className="py-12 text-center text-sm text-[#79564B]">
-                            Memuat detail listing...
-                        </p>
-                    )}
-
-                    {error && (
-                        <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700">
-                            {error}
-                        </p>
-                    )}
-
-                    {listing && !loading && (
-                        <>
-                            <div>
-                                <h3 className="text-xl font-bold text-[#361F1A]">
-                                    {listing.title}
-                                </h3>
-
-                                <p className="mt-2 text-sm text-[#79564B]">
-                                    {listing.description || 'Tidak ada deskripsi.'}
-                                </p>
-                            </div>
-
-                            {images.length > 0 && (
-                                <div>
-                                    <h4 className="mb-3 text-sm font-semibold">
-                                        Foto Ampas Kopi
-                                    </h4>
-
-                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                                        {images.map((image) => (
-                                            <img
-                                                key={image.id}
-                                                src={image.url}
-                                                alt={image.alt_text || listing.title}
-                                                className="aspect-square w-full rounded-xl object-cover"
-                                            />
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                {details.map((item) => (
-                                    <div
-                                        key={item.label}
-                                        className="rounded-xl bg-white p-4"
-                                    >
-                                        <p className="text-xs text-[#927D70]">
-                                            {item.label}
-                                        </p>
-
-                                        <p className="mt-1 break-words text-sm font-semibold text-[#361F1A]">
-                                            {item.value}
-                                        </p>
-                                    </div>
-                                ))}
-                            </div>
-                        </>
-                    )}
-                </div>
-
-                <div className="flex justify-end border-t border-[#EFE6DE] bg-white px-6 py-4">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-lg bg-[#4E342E] px-5 py-2 text-sm font-semibold text-white hover:bg-[#361F1A]"
-                    >
-                        Tutup
-                    </button>
-                </div>
-            </div>
-        </div>
-    )
-}
-
 function SellerListingsPage() {
     const navigate = useNavigate()
     const [listings, setListings] = useState([])
@@ -583,10 +364,6 @@ function SellerListingsPage() {
 
     const [refreshKey, setRefreshKey] = useState(0)
 
-    const [detailModalOpen, setDetailModalOpen] = useState(false)
-    const [detailListing, setDetailListing] = useState(null)
-    const [detailLoading, setDetailLoading] = useState(false)
-    const [detailError, setDetailError] = useState('')
 
     const [statusUpdatingId, setStatusUpdatingId] = useState(null)
 
@@ -682,30 +459,8 @@ function SellerListingsPage() {
         setRefreshKey(current => current + 1)
     }
 
-    async function handleViewDetail(listing) {
-        setDetailModalOpen(true)
-        setDetailListing(null)
-        setDetailError('')
-        setDetailLoading(true)
-
-        try {
-            const response = await api.get(
-                `/api/v1/seller/listings/${listing.id}`
-            )
-
-            setDetailListing(response.data.data)
-
-        } catch (err) {
-            console.error('Gagal mengambil detail listing:', err)
-
-            setDetailError(
-                err.response?.data?.message ||
-                'Gagal mengambil detail listing.'
-            )
-
-        } finally {
-            setDetailLoading(false)
-        }
+    function handleViewDetail(listing) {
+        navigate(`/seller/listings/${listing.id}`)
     }
 
     async function handleToggleStatus(listing) {
@@ -782,31 +537,23 @@ function SellerListingsPage() {
 
             <SellerNavbar />
 
-            <main className="mx-auto w-full max-w-[1500px] px-4 pb-12 pt-7 sm:px-7 lg:px-10">
+            <main className="seller-page-container">
 
                 {/* HEADER */}
-                <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">
-                            Listing Saya
-                        </h1>
-
-                        <p className="mt-1 max-w-2xl text-xs leading-5 text-[#76665D]">
-                            Kelola ampas kopi yang kamu tawarkan di EcoBrew
-                            untuk didistribusikan ke mitra pengolah dan pegiat kompos.
-                        </p>
-                    </div>
-
-                    <Link
-                        to="/seller/listings/create"
-                        className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-[#4E342E] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#361F1A] sm:self-center"
-                    >
-                        <Plus size={15} />
-                        Tambah Listing
-                    </Link>
-
-                </div>
+                <SellerPageHeader
+                    current="Listing Saya"
+                    title="Listing Saya"
+                    description="Kelola listing ampas kopi yang Anda tawarkan untuk didistribusikan kepada mitra pengolah dan pegiat kompos."
+                    action={
+                        <Link
+                            to="/seller/listings/create"
+                            className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-[#4E342E] px-4 text-sm font-semibold text-white transition hover:bg-[#361F1A]"
+                        >
+                            <Plus size={16} />
+                            Tambah Listing
+                        </Link>
+                    }
+                />
 
                 {/* ERROR */}
                 {error && (
@@ -909,8 +656,8 @@ function SellerListingsPage() {
                                 type="button"
                                 onClick={() => setFilter(item.value)}
                                 className={`whitespace-nowrap rounded-md px-3 py-1.5 text-[10px] font-semibold transition ${filter === item.value
-                                        ? 'bg-[#4E342E] text-white shadow-sm'
-                                        : 'text-[#504442] hover:bg-white'
+                                    ? 'bg-[#4E342E] text-white shadow-sm'
+                                    : 'text-[#504442] hover:bg-white'
                                     }`}
                             >
                                 {item.label} ({item.count})
@@ -1143,14 +890,6 @@ function SellerListingsPage() {
                 </div>
 
             </footer>
-
-            <ListingDetailModal
-                open={detailModalOpen}
-                loading={detailLoading}
-                error={detailError}
-                listing={detailListing}
-                onClose={() => setDetailModalOpen(false)}
-            />
 
         </div>
     )
