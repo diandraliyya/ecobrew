@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Listing;
 use App\Models\ListingBatch;
 use App\Models\Order;
+use App\Models\OrderStatusHistory;
 use App\Models\UsageProfile;
 use App\Services\SupabaseStorageService;
 use Illuminate\Http\Request;
@@ -339,10 +340,12 @@ class BuyerOrderController extends Controller
             ]);
         }
 
-        // Reservasi stok dan pembuatan pesanan dalam satu transaksi.
+        // Buyer hanya membuat permintaan pending. Reservasi stok dilakukan
+        // oleh Seller ketika menerima pesanan, bukan saat Buyer mengajukan.
+        // Meski belum direservasi, jumlah permintaan tetap harus <= stok tersedia.
         $order = DB::transaction(function () use ($validated, $listing, $user) {
-            $quantity = (float) $validated['requested_quantity_kg'];
             $selectedBatchId = $validated['listing_batch_id'] ?? null;
+            $quantity = (float) $validated['requested_quantity_kg'];
 
             $batchQuery = ListingBatch::query()
                 ->where('listing_id', $listing->id)
@@ -352,12 +355,15 @@ class BuyerOrderController extends Controller
                     [$quantity]
                 );
 
-            // Rekomendasi: gunakan batch terpilih, tanpa fallback ke batch lain.
+            // Jika Buyer memilih batch tertentu, pastikan batch tersebut
+            // memang milik listing ini dan stoknya mencukupi permintaan.
             if ($selectedBatchId !== null) {
                 $batchQuery->where('id', $selectedBatchId);
             }
 
-            // Marketplace biasa: pilih batch tersedia paling awal.
+            // Pilih batch tersedia paling awal yang stoknya mencukupi.
+            // lockForUpdate mencegah perubahan bersamaan saat pemeriksaan ini.
+            // Tidak ada perubahan quantity_reserved_kg pada tahap pengajuan.
             $batch = $batchQuery
                 ->orderBy('collected_on')
                 ->orderBy('id')
@@ -368,38 +374,45 @@ class BuyerOrderController extends Controller
                 if ($selectedBatchId !== null) {
                     throw ValidationException::withMessages([
                         'listing_batch_id' => [
-                            'Batch rekomendasi sudah tidak tersedia atau stok tidak mencukupi. Silakan hitung ulang rekomendasi.',
+                            'Batch yang dipilih tidak tersedia atau stoknya tidak mencukupi jumlah permintaan. Silakan pilih batch lain atau kurangi jumlah permintaan.',
                         ],
                     ]);
                 }
 
                 throw ValidationException::withMessages([
                     'requested_quantity_kg' => [
-                        'Stok ampas kopi tidak mencukupi untuk jumlah permintaan Anda.',
+                        'Tidak ada batch dengan stok tersedia yang mencukupi jumlah permintaan ini.',
                     ],
                 ]);
             }
 
-            $batch->quantity_reserved_kg =
-                (float) $batch->quantity_reserved_kg + $quantity;
-            $batch->save();
-
             $requestCode = 'REQ-' . now()->format('Ymd') . '-' .
                 Str::upper(Str::random(6));
 
-            return Order::create([
+            $order = Order::create([
                 'request_code' => $requestCode,
                 'listing_id' => $listing->id,
                 'listing_batch_id' => $batch->id,
                 'buyer_id' => $user->id,
                 'usage_profile_id' => $validated['usage_profile_id'],
-                'requested_quantity_kg' => $quantity,
-                'status' => 'pending',
+                'requested_quantity_kg' => (float) $validated['requested_quantity_kg'],
+                'status' => Order::STATUS_PENDING,
                 'requested_pickup_date' => $validated['requested_pickup_date'],
                 'requested_time_from' => $validated['requested_time_from'] ?? null,
                 'requested_time_to' => $validated['requested_time_to'] ?? null,
                 'buyer_note' => $validated['buyer_note'] ?? null,
             ]);
+
+            // Catat status awal agar timeline pesanan lengkap sejak dibuat.
+            OrderStatusHistory::create([
+                'order_id' => $order->id,
+                'from_status' => null,
+                'to_status' => Order::STATUS_PENDING,
+                'actor_user_id' => $user->id,
+                'reason' => 'Permintaan pengambilan diajukan oleh Buyer.',
+            ]);
+
+            return $order;
         });
 
         $order->refresh();
@@ -409,5 +422,125 @@ class BuyerOrderController extends Controller
             'message' => 'Permintaan pengambilan berhasil diajukan.',
             'data' => $order,
         ], 201);
+    }
+
+    /**
+     * Membatalkan pesanan milik Buyer yang sedang login.
+     *
+     * Pesanan pending tidak memiliki reservasi stok.
+     * Pesanan accepted/scheduled harus melepaskan reservasi dalam
+     * transaksi database agar stok tidak berubah sebagian.
+     */
+    public function cancel(Request $request, int $id): JsonResponse
+    {
+        $user = $request->user();
+
+        // Hanya Buyer aktif yang dapat membatalkan pesanan.
+        abort_unless(
+            $user
+            && $user->role === 'buyer'
+            && $user->account_status === 'active',
+            403,
+            'Akses hanya tersedia untuk Buyer aktif.'
+        );
+
+        $validated = $request->validate([
+            'cancellation_reason' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $buyerId = (int) $user->id;
+
+        $order = DB::transaction(function () use (
+            $id,
+            $buyerId,
+            $validated
+        ) {
+            // Kunci pesanan dan batasi berdasarkan pemiliknya agar Buyer
+            // tidak dapat membatalkan pesanan milik pengguna lain.
+            $order = Order::query()
+                ->where('buyer_id', $buyerId)
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $previousStatus = $order->status;
+
+            if (!in_array($previousStatus, [
+                Order::STATUS_PENDING,
+                Order::STATUS_ACCEPTED,
+                Order::STATUS_SCHEDULED,
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Hanya pesanan pending, accepted, atau scheduled yang dapat dibatalkan.',
+                ]);
+            }
+
+            // Reservasi hanya pernah dibuat saat Seller menerima pesanan.
+            // Karena itu, pending cukup mengubah status tanpa menyentuh stok.
+            if (in_array($previousStatus, [
+                Order::STATUS_ACCEPTED,
+                Order::STATUS_SCHEDULED,
+            ], true)) {
+                $batch = ListingBatch::query()
+                    ->whereKey($order->listing_batch_id)
+                    ->where('listing_id', $order->listing_id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                // Gunakan satuan 0,01 kg agar perhitungan desimal stabil.
+                $requestedHundredths = (int) round(
+                    (float) $order->requested_quantity_kg * 100
+                );
+
+                $reservedHundredths = (int) round(
+                    (float) $batch->quantity_reserved_kg * 100
+                );
+
+                if ($reservedHundredths < $requestedHundredths) {
+                    throw ValidationException::withMessages([
+                        'stock' => 'Reservasi stok tidak mencukupi untuk dilepaskan. Pesanan tidak diubah; silakan hubungi Admin.',
+                    ]);
+                }
+
+                $batch->quantity_reserved_kg = number_format(
+                    ($reservedHundredths - $requestedHundredths) / 100,
+                    2,
+                    '.',
+                    ''
+                );
+
+                $batch->save();
+            }
+
+            $order->status = Order::STATUS_CANCELLED;
+            $order->cancelled_at = now();
+            $order->save();
+
+            $providedReason = trim((string) ($validated['cancellation_reason'] ?? ''));
+            $historyReason = $providedReason !== ''
+                ? $providedReason
+                : ($previousStatus === Order::STATUS_PENDING
+                    ? 'Pesanan pending dibatalkan oleh Buyer.'
+                    : 'Pesanan dibatalkan oleh Buyer dan reservasi stok dilepaskan.');
+
+            OrderStatusHistory::create([
+                'order_id' => $order->id,
+                'from_status' => $previousStatus,
+                'to_status' => Order::STATUS_CANCELLED,
+                'actor_user_id' => $buyerId,
+                'reason' => $historyReason,
+            ]);
+
+            return $order;
+        }, 3);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Pesanan berhasil dibatalkan.',
+            'data' => $order->load([
+                'batch',
+                'statusHistories.actor:id,name',
+            ]),
+        ], 200);
     }
 }

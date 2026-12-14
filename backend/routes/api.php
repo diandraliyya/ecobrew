@@ -245,6 +245,12 @@ Route::prefix('v1')
             [BuyerOrderController::class, 'store']
         )->whereNumber('id');
 
+// Membatalkan pesanan Buyer
+Route::post(
+    '/orders/{id}/cancel',
+    [BuyerOrderController::class, 'cancel']
+)->whereNumber('id');
+
         // Rekomendasi berdasarkan koordinat
         // dan kriteria kebutuhan Buyer
         Route::post(

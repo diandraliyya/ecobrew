@@ -55,7 +55,8 @@ class RecommendationController extends Controller
             'max_age_days' => [
                 'required',
                 'integer',
-                'in:0,1,3,7',
+                'min:0',
+    'max:30',
             ],
 
             'requested_quantity_kg' => [
@@ -109,8 +110,8 @@ class RecommendationController extends Controller
             'moisture_preference.required' =>
                 'Pilih kondisi ampas kopi.',
 
-            'max_age_days.in' =>
-                'Pilihan batas usia ampas tidak valid.',
+            'max_age_days.max' =>
+'Batas usia ampas maksimal 30 hari.',
 
             'requested_quantity_kg.required' =>
                 'Volume kebutuhan wajib diisi.',

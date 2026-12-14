@@ -714,7 +714,7 @@ export default function BuyerDetailListingPage() {
         try {
             setSubmitting(true)
 
-            const response = await createBuyerOrder(id, {
+            await createBuyerOrder(id, {
                 ...(recommendedBatchId !== null ? { listing_batch_id: recommendedBatchId } : {}),
                 usage_profile_id: Number(purpose),
                 requested_quantity_kg: requestedQuantity,
@@ -724,36 +724,10 @@ export default function BuyerDetailListingPage() {
                 buyer_note: notes.trim() || null,
             })
 
-            setFormNotice(
-                (response?.message || 'Permintaan pengambilan berhasil diajukan.') +
-                (response?.data?.request_code ? ` Kode: ${response.data.request_code}.` : '')
-            )
-
-            if (recommendedBatchId !== null) {
-                setReservedInSession((prev) => prev + requestedQuantity)
-            }
-
-            // Kurangi stok lokal setelah server berhasil menyimpan pesanan.
-            // Ambil ulang stok total listing; kegagalan refresh tidak membatalkan pesanan.
-            setListing((previous) => previous ? {
-                ...previous,
-                available_quantity_kg: Math.max(0, Number((Number(previous.available_quantity_kg || 0) - requestedQuantity).toFixed(2))),
-            } : previous)
-
-            try {
-                const latest = await getBuyerListingDetail(id)
-                if (latest?.data && Number(latest.data.id) === Number(id)) {
-                    setListing(latest.data)
-                }
-            } catch {
-                // Pesanan sudah berhasil. Stok tetap diperiksa server pada pengajuan berikutnya.
-            }
-
-            setPurpose('')
-            setQuantity('')
-            setPickupDate('')
-            setPickupTime('')
-            setNotes('')
+            // Setelah pesanan berhasil disimpan oleh server, arahkan Buyer
+            // ke halaman Pesanan Saya. Pesanan terbaru tampil paling atas
+            // beserta kode, status, dan rincian pengambilannya.
+            navigate('/buyer/orders')
         } catch (err) {
             console.error('Gagal mengajukan permintaan:', err)
 

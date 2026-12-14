@@ -3,9 +3,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
     ShoppingBag, Package, CalendarDays, Clock, MapPin, Store, Leaf,
     LoaderCircle, AlertCircle, RefreshCw, ChevronLeft, ChevronRight,
-    ClipboardList, Coffee, MessageSquare, MessageCircle, CheckCircle2,
+    ClipboardList, Coffee, MessageSquare, MessageCircle, CheckCircle2, XCircle,
 } from 'lucide-react'
-import { getBuyerOrders } from '../../../api/buyer'
+import { getBuyerOrders, cancelBuyerOrder } from '../../../api/buyer'
 import { startBuyerConversation } from '../../../api/buyerChat'
 
 const filters = [
@@ -75,11 +75,13 @@ function InfoItem({ icon: Icon, label, value }) {
     )
 }
 
-function OrderCard({ order }) {
+function OrderCard({ order, onCancelled }) {
     const navigate = useNavigate()
     const [imageError, setImageError] = useState(false)
     const [startingChat, setStartingChat] = useState(false)
     const [chatError, setChatError] = useState('')
+    const [cancelling, setCancelling] = useState(false)
+    const [cancelError, setCancelError] = useState('')
     const listing = order.listing || {}
     const seller = listing.seller || {}
     const usage = order.usage_profile || {}
@@ -89,6 +91,41 @@ function OrderCard({ order }) {
     const confirmedSchedule = order.confirmed_start_at ? formatDateTime(order.confirmed_start_at) : null
     const confirmedEnd = order.confirmed_end_at ? formatDateTime(order.confirmed_end_at) : null
     const pickupLocation = order.confirmed_handoff_point || listing.pickup_address || 'Lokasi belum ditentukan'
+    const canCancel = ['pending', 'accepted', 'scheduled'].includes(order.status)
+
+    async function handleCancelOrder() {
+        if (!canCancel || cancelling) return
+
+        const stockMessage = order.status === 'pending'
+            ? 'Pesanan masih menunggu konfirmasi dan belum memiliki reservasi stok.'
+            : 'Pesanan sudah diterima atau dijadwalkan. Reservasi stok akan dilepaskan kembali.'
+        const confirmed = window.confirm(
+            `Batalkan pesanan ${order.request_code || ''}?\n\n${stockMessage}\n\nTindakan ini tidak dapat dibatalkan.`
+        )
+
+        if (!confirmed) return
+
+        setCancelling(true)
+        setCancelError('')
+
+        try {
+            const response = await cancelBuyerOrder(order.id)
+            onCancelled?.(response?.message || 'Pesanan berhasil dibatalkan.')
+        } catch (error) {
+            const validationErrors = error.response?.data?.errors
+            const validationMessage = validationErrors
+                ? Object.values(validationErrors).flat()[0]
+                : null
+            setCancelError(
+                validationMessage
+                || error.response?.data?.message
+                || error.message
+                || 'Pesanan gagal dibatalkan. Silakan coba lagi.'
+            )
+        } finally {
+            setCancelling(false)
+        }
+    }
 
     async function handleStartChat() {
         if (!listing.id || !seller.id || startingChat) return
@@ -192,17 +229,35 @@ function OrderCard({ order }) {
             )}
 
             <div className="mt-6 pt-5 border-t border-[#F0E8E1]">
-                <button
-                    type="button"
-                    onClick={handleStartChat}
-                    disabled={startingChat || !listing.id || !seller.id}
-                    className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-ecobrew-brown px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3B2722] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {startingChat
-                        ? <LoaderCircle size={17} className="animate-spin" />
-                        : <MessageCircle size={17} />}
-                    {startingChat ? 'Membuka Chat...' : 'Chat dengan Seller'}
-                </button>
+                <div className="flex flex-col sm:flex-row gap-3">
+                    {canCancel && (
+                        <button
+                            type="button"
+                            onClick={handleCancelOrder}
+                            disabled={cancelling || startingChat}
+                            className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl border border-[#D9A49B] bg-white px-5 py-3 text-sm font-semibold text-[#A14336] transition-colors hover:bg-[#FDEBE8] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {cancelling
+                                ? <LoaderCircle size={17} className="animate-spin" />
+                                : <XCircle size={17} />}
+                            {cancelling ? 'Membatalkan...' : 'Batalkan Pesanan'}
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={handleStartChat}
+                        disabled={startingChat || cancelling || !listing.id || !seller.id}
+                        className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-ecobrew-brown px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#3B2722] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {startingChat
+                            ? <LoaderCircle size={17} className="animate-spin" />
+                            : <MessageCircle size={17} />}
+                        {startingChat ? 'Membuka Chat...' : 'Chat dengan Seller'}
+                    </button>
+                </div>
+                {cancelError && (
+                    <p role="alert" className="mt-3 text-sm text-[#A14336]">{cancelError}</p>
+                )}
                 {chatError && (
                     <p role="alert" className="mt-3 text-sm text-[#A14336]">{chatError}</p>
                 )}
@@ -228,6 +283,7 @@ export default function BuyerOrdersPage() {
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
     const [retry, setRetry] = useState(0)
+    const [notice, setNotice] = useState('')
 
     useEffect(() => {
         let cancelled = false
@@ -257,7 +313,13 @@ export default function BuyerOrdersPage() {
         return () => { cancelled = true }
     }, [status, currentPage, retry])
 
+    function handleOrderCancelled(message) {
+        setNotice(message)
+        setRetry((prev) => prev + 1)
+    }
+
     function handleStatusChange(value) {
+        setNotice('')
         const next = new URLSearchParams(searchParams)
         if (value) next.set('status', value)
         else next.delete('status')
@@ -300,6 +362,11 @@ export default function BuyerOrdersPage() {
                     ))}
                 </div>
             </section>
+            {notice && (
+                <div role="status" className="mb-5 rounded-xl border border-[#D7E7D1] bg-[#EAF3E7] px-4 py-3 text-sm text-[#315B36]">
+                    {notice}
+                </div>
+            )}
             {!loading && !error && <p className="text-sm text-[#86736A] mb-4">Menampilkan {orders.length} pesanan dari {meta.total} pesanan</p>}
             {loading && (
                 <div role="status" className="min-h-[35vh] flex flex-col items-center justify-center gap-4">
@@ -335,7 +402,13 @@ export default function BuyerOrdersPage() {
             )}
             {!loading && !error && orders.length > 0 && (
                 <div className="space-y-5">
-                    {orders.map((order) => <OrderCard key={order.id} order={order} />)}
+                    {orders.map((order) => (
+                        <OrderCard
+                            key={order.id}
+                            order={order}
+                            onCancelled={handleOrderCancelled}
+                        />
+                    ))}
                 </div>
             )}
             {!loading && !error && orders.length > 0 && meta.last_page > 1 && (
