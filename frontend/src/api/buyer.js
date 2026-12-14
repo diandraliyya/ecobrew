@@ -1,4 +1,3 @@
-
 import api from './client'
 
 // Mengambil daftar listing marketplace Buyer
@@ -25,6 +24,12 @@ export const getBuyerUsageProfiles = () =>
 export const getBuyerOrders = (params = {}) =>
     api.get('/api/v1/orders', { params })
         .then((res) => res.data)
+
+ // Membatalkan pesanan Buyer
+export const cancelBuyerOrder = (orderId, cancellationReason = '') =>
+    api.post(`/api/v1/orders/${orderId}/cancel`, {
+        cancellation_reason: cancellationReason,
+    }).then((res) => res.data)
 
 // Mengambil koordinat lokasi Buyer yang tersimpan
 export const getBuyerLocation = () =>

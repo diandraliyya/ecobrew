@@ -68,7 +68,7 @@ function formatDate(value) {
 function formatShortDate(value) {
     if (!value) return '-'
 
-    const date = new Date(`${String(value).slice(0, 10)}T00:00:00+07:00`)
+    const date = new Date(value)
 
     if (Number.isNaN(date.getTime())) return '-'
 
@@ -85,43 +85,21 @@ function formatTime(value) {
     return String(value).slice(0, 5)
 }
 
-/**
- * Memeriksa apakah batas akhir waktu usulan pengambilan sudah lewat
- * berdasarkan zona waktu operasional EcoBrew (WIB).
- */
-function hasRequestedPickupWindowPassed(order) {
-    const requestedDate = String(order.requested_pickup_date || '').slice(0, 10)
+// Timestamp dari API disimpan dalam UTC.
+// Selalu konversi ke zona waktu Asia/Jakarta sebelum ditampilkan.
+function formatJakartaTime(value) {
+    if (!value) return '-'
 
-    if (!requestedDate) return false
+    const date = new Date(value)
 
-    const [hour = '23', minute = '59', second = '59'] = String(
-        order.requested_time_to || '23:59:59'
-    ).split(':')
+    if (Number.isNaN(date.getTime())) return '-'
 
-    const requestedEndTime = [
-        hour.padStart(2, '0'),
-        minute.padStart(2, '0'),
-        (second || '00').padStart(2, '0'),
-    ].join(':')
-
-    const nowParts = new Intl.DateTimeFormat('en-CA', {
+    return new Intl.DateTimeFormat('id-ID', {
         timeZone: 'Asia/Jakarta',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
         hour: '2-digit',
         minute: '2-digit',
-        second: '2-digit',
         hourCycle: 'h23',
-    }).formatToParts(new Date())
-
-    const part = type =>
-        nowParts.find(item => item.type === type)?.value || ''
-
-    const nowValue = `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}`
-    const requestedEndValue = `${requestedDate}T${requestedEndTime}`
-
-    return requestedEndValue <= nowValue
+    }).format(date)
 }
 
 function formatDateTime(value) {
@@ -138,7 +116,8 @@ function formatDateTime(value) {
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
-    }).format(date)
+        hourCycle: 'h23',
+    }).format(date) + ' WIB'
 }
 
 function toDateTimeLocal(value) {
@@ -295,8 +274,6 @@ function OrderCard({
     const isPending = order.status === 'pending'
     const isAccepted = order.status === 'accepted'
     const isScheduled = order.status === 'scheduled'
-    const canCompleteAcceptedOrder =
-        isAccepted && hasRequestedPickupWindowPassed(order)
 
     return (
         <article className="rounded-2xl border border-[#F0E7DE] bg-white p-5 shadow-[0_3px_12px_rgba(78,52,46,0.035)] transition hover:shadow-[0_5px_18px_rgba(78,52,46,0.07)]">
@@ -309,7 +286,7 @@ function OrderCard({
                         Kode Permintaan
                     </p>
 
-                    <p className="mt-1 text-sm font-bold text-[#361F1A]">
+                    <p className="mt-1 text-sm font-bold text-ecobrew-primary">
                         {order.request_code || `ORD-${order.id}`}
                     </p>
                 </div>
@@ -328,7 +305,7 @@ function OrderCard({
                 </div>
 
                 <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#361F1A]">
+                    <p className="text-sm font-bold text-ecobrew-primary">
                         {getBuyerName(order)}
                     </p>
 
@@ -362,7 +339,7 @@ function OrderCard({
                             Listing yang diminta
                         </p>
 
-                        <p className="mt-1 text-sm font-bold text-[#361F1A]">
+                        <p className="mt-1 text-sm font-bold text-ecobrew-primary">
                             {getListingTitle(order)}
                         </p>
                     </div>
@@ -385,7 +362,7 @@ function OrderCard({
                             Tujuan pemanfaatan
                         </p>
 
-                        <p className="mt-1 text-xs font-semibold text-[#504442]">
+                        <p className="mt-1 text-xs font-semibold text-ecobrew-muted">
                             {getUsageLabel(order.usage_profile)}
                         </p>
                     </div>
@@ -405,7 +382,7 @@ function OrderCard({
                             Usulan tanggal pengambilan
                         </p>
 
-                        <p className="mt-0.5 text-xs font-semibold text-[#504442]">
+                        <p className="mt-0.5 text-xs font-semibold text-ecobrew-muted">
                             {formatDate(order.requested_pickup_date)}
                         </p>
                     </div>
@@ -419,7 +396,7 @@ function OrderCard({
                             Usulan waktu
                         </p>
 
-                        <p className="mt-0.5 text-xs font-semibold text-[#504442]">
+                        <p className="mt-0.5 text-xs font-semibold text-ecobrew-muted">
                             {order.requested_time_from
                                 ? `${formatTime(order.requested_time_from)} - ${formatTime(order.requested_time_to)} WIB`
                                 : 'Belum ditentukan'}
@@ -435,7 +412,7 @@ function OrderCard({
                             Lokasi penjemputan
                         </p>
 
-                        <p className="mt-0.5 text-xs leading-5 text-[#504442]">
+                        <p className="mt-0.5 text-xs leading-5 text-ecobrew-muted">
                             {order.confirmed_handoff_point ||
                                 order.listing?.pickup_address ||
                                 'Alamat belum tersedia'}
@@ -502,12 +479,6 @@ function OrderCard({
                 {/* Aksi pesanan */}
                 <div className="flex flex-col items-end gap-2">
 
-                    {isAccepted && canCompleteAcceptedOrder && (
-                        <p className="max-w-full text-right text-[10px] leading-4 text-[#9A681F]">
-                            Waktu usulan sudah lewat. Jika serah terima sudah dilakukan, tandai selesai.
-                        </p>
-                    )}
-
                     <div className="flex flex-wrap items-center justify-end gap-2">
 
                         {isPending && (
@@ -534,31 +505,15 @@ function OrderCard({
                         )}
 
                         {isAccepted && (
-                            <>
-                                <button
-                                    type="button"
-                                    disabled={processing}
-                                    onClick={() => onSchedule(order)}
-                                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#FAF0E5] px-4 py-2 text-xs font-semibold text-[#79564B] transition hover:bg-[#F0E3D5] disabled:opacity-50"
-                                >
-                                    <CalendarClock size={14} />
-                                    {canCompleteAcceptedOrder
-                                        ? 'Jadwalkan Ulang'
-                                        : 'Atur Jadwal'}
-                                </button>
-
-                                {canCompleteAcceptedOrder && (
-                                    <button
-                                        type="button"
-                                        disabled={processing}
-                                        onClick={() => onComplete(order)}
-                                        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#47664C] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#38553D] disabled:opacity-50"
-                                    >
-                                        <CheckCircle2 size={14} />
-                                        Tandai Selesai
-                                    </button>
-                                )}
-                            </>
+                            <button
+                                type="button"
+                                disabled={processing}
+                                onClick={() => onSchedule(order)}
+                                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#FAF0E5] px-4 py-2 text-xs font-semibold text-[#79564B] transition hover:bg-[#F0E3D5] disabled:opacity-50"
+                            >
+                                <CalendarClock size={14} />
+                                Atur Jadwal
+                            </button>
                         )}
 
                         {isScheduled && (
@@ -617,7 +572,7 @@ function WeeklySchedule({ orders }) {
 
             <div className="flex items-center justify-between">
                 <div>
-                    <h3 className="text-sm font-bold text-[#361F1A]">
+                    <h3 className="text-sm font-bold text-ecobrew-primary">
                         Jadwal Penjemputan
                     </h3>
 
@@ -651,7 +606,7 @@ function WeeklySchedule({ orders }) {
                         <div
                             key={dateKey}
                             className={`flex flex-col items-center rounded-lg py-2 ${isToday
-                                ? 'bg-[#4E342E] text-white'
+                                ? 'bg-ecobrew-brown text-white'
                                 : 'text-[#79564B]'
                                 }`}
                         >
@@ -676,7 +631,7 @@ function WeeklySchedule({ orders }) {
 
             <div className="mt-5 border-t border-[#F1EAE3] pt-4">
 
-                <p className="mb-3 text-xs font-bold text-[#504442]">
+                <p className="mb-3 text-xs font-bold text-ecobrew-muted">
                     Agenda Penjemputan
                 </p>
 
@@ -708,14 +663,12 @@ function WeeklySchedule({ orders }) {
                                     </span>
 
                                     <span className="mt-1 text-[10px] font-bold text-[#79564B]">
-                                        {formatTime(
-                                            String(order.confirmed_start_at).slice(11, 16)
-                                        )}
+                                        {formatJakartaTime(order.confirmed_start_at)}
                                     </span>
                                 </div>
 
                                 <div className="min-w-0 flex-1 py-1">
-                                    <p className="truncate text-xs font-bold text-[#504442]">
+                                    <p className="truncate text-xs font-bold text-ecobrew-muted">
                                         {getBuyerName(order)}
                                     </p>
 
@@ -1152,7 +1105,7 @@ function SellerOrdersPage() {
                 `/api/v1/seller/orders/${orderId}/complete`,
                 {
                     delivered_quantity_kg: Number(
-                        completionForm.delivered_quantity_kg
+                        dialog.order.requested_quantity_kg
                     ),
                     notes: completionForm.notes,
                 }
@@ -1199,7 +1152,7 @@ function SellerOrdersPage() {
     // ======================================
 
     return (
-        <div className="min-h-screen bg-[#FFF8F2] font-sans text-[#361F1A]">
+        <div className="min-h-screen bg-ecobrew-bg font-sans text-ecobrew-primary">
 
             <SellerNavbar />
 
@@ -1239,7 +1192,7 @@ function SellerOrdersPage() {
                             <p className="text-xs text-[#948078]">Total Permintaan</p>
                             <ClipboardList size={18} className="text-[#9A7965]" />
                         </div>
-                        <p className="mt-2 text-2xl font-bold text-[#361F1A]">
+                        <p className="mt-2 text-2xl font-bold text-ecobrew-primary">
                             {summary.total}
                         </p>
                     </div>
@@ -1336,7 +1289,7 @@ function SellerOrdersPage() {
                                                 setError('')
                                             }}
                                             className={`inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition ${active
-                                                ? 'bg-[#4E342E] text-white'
+                                                ? 'bg-ecobrew-brown text-white'
                                                 : 'bg-[#FAF5EF] text-[#79564B] hover:bg-[#F1E7DA]'
                                                 }`}
                                         >
@@ -1370,7 +1323,7 @@ function SellerOrdersPage() {
                                             setSearch(event.target.value)
                                         }
                                         placeholder="Cari pembeli, kode, atau listing..."
-                                        className="w-full rounded-xl border border-[#EDE3D9] bg-[#FFFCF9] py-2.5 pl-9 pr-3 text-xs text-[#504442] outline-none transition placeholder:text-[#B6A49A] focus:border-[#A98A72] focus:ring-2 focus:ring-[#A98A72]/10"
+                                        className="w-full rounded-xl border border-[#EDE3D9] bg-[#FFFCF9] py-2.5 pl-9 pr-3 text-xs text-ecobrew-muted outline-none transition placeholder:text-[#B6A49A] focus:border-[#A98A72] focus:ring-2 focus:ring-[#A98A72]/10"
                                     />
                                 </div>
 
@@ -1397,7 +1350,7 @@ function SellerOrdersPage() {
                             <div className="mt-5 space-y-4">
 
                                 {loading ? (
-                                    <div className="flex min-h-[260px] flex-col items-center justify-center text-[#9A7965]">
+                                    <div className="flex min-h-65 flex-col items-center justify-center text-[#9A7965]">
                                         <LoaderCircle
                                             size={30}
                                             className="animate-spin"
@@ -1408,7 +1361,7 @@ function SellerOrdersPage() {
                                         </p>
                                     </div>
                                 ) : error && orders.length === 0 ? (
-                                    <div className="flex min-h-[220px] flex-col items-center justify-center rounded-xl bg-[#FFFCF9] px-5 text-center">
+                                    <div className="flex min-h-55 flex-col items-center justify-center rounded-xl bg-[#FFFCF9] px-5 text-center">
                                         <AlertCircle
                                             size={30}
                                             className="text-[#B96B5F]"
@@ -1425,19 +1378,19 @@ function SellerOrdersPage() {
                                         <button
                                             type="button"
                                             onClick={refreshOrders}
-                                            className="mt-4 rounded-lg bg-[#4E342E] px-4 py-2 text-xs font-semibold text-white"
+                                            className="mt-4 rounded-lg bg-ecobrew-brown px-4 py-2 text-xs font-semibold text-white"
                                         >
                                             Coba Lagi
                                         </button>
                                     </div>
                                 ) : filteredOrders.length === 0 ? (
-                                    <div className="flex min-h-[300px] flex-col items-center justify-center rounded-xl bg-[#FFFCF9] px-5 text-center">
+                                    <div className="flex min-h-75 flex-col items-center justify-center rounded-xl bg-[#FFFCF9] px-5 text-center">
 
                                         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#F3EADF] text-[#9A7965]">
                                             <Package size={28} />
                                         </div>
 
-                                        <h3 className="mt-4 text-sm font-bold text-[#504442]">
+                                        <h3 className="mt-4 text-sm font-bold text-ecobrew-muted">
                                             {search
                                                 ? 'Pesanan tidak ditemukan'
                                                 : activeTab === 'all'
@@ -1532,7 +1485,7 @@ function SellerOrdersPage() {
                                     <ShieldCheck size={18} />
                                 </div>
 
-                                <h3 className="text-sm font-bold text-[#361F1A]">
+                                <h3 className="text-sm font-bold text-ecobrew-primary">
                                     Protokol Penjemputan
                                 </h3>
                             </div>
@@ -1609,7 +1562,7 @@ function SellerOrdersPage() {
                                     className="text-[#A64C43]"
                                 />
 
-                                <h2 className="text-base font-bold text-[#361F1A]">
+                                <h2 className="text-base font-bold text-ecobrew-primary">
                                     Tolak Permintaan
                                 </h2>
                             </div>
@@ -1631,7 +1584,7 @@ function SellerOrdersPage() {
                             Berikan alasan agar Pembeli memahami keputusanmu.
                         </p>
 
-                        <label className="mt-5 block text-xs font-semibold text-[#504442]">
+                        <label className="mt-5 block text-xs font-semibold text-ecobrew-muted">
                             Alasan Penolakan
                         </label>
 
@@ -1645,7 +1598,7 @@ function SellerOrdersPage() {
                             minLength={3}
                             maxLength={2000}
                             placeholder="Tuliskan alasan penolakan..."
-                            className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-[#504442] outline-none focus:border-[#A98A72] focus:ring-2 focus:ring-[#A98A72]/10"
+                            className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-ecobrew-muted outline-none focus:border-[#A98A72] focus:ring-2 focus:ring-[#A98A72]/10"
                         />
 
                         {error && (
@@ -1691,7 +1644,7 @@ function SellerOrdersPage() {
 
                         <div className="flex items-center justify-between">
                             <div>
-                                <h2 className="text-base font-bold text-[#361F1A]">
+                                <h2 className="text-base font-bold text-ecobrew-primary">
                                     {dialog.order.status === 'scheduled'
                                         ? 'Ubah Jadwal Penjemputan'
                                         : 'Atur Jadwal Penjemputan'}
@@ -1714,7 +1667,7 @@ function SellerOrdersPage() {
                         <div className="mt-5 space-y-4">
 
                             <div>
-                                <label className="block text-xs font-semibold text-[#504442]">
+                                <label className="block text-xs font-semibold text-ecobrew-muted">
                                     Waktu Mulai
                                 </label>
 
@@ -1728,12 +1681,12 @@ function SellerOrdersPage() {
                                             confirmed_start_at: event.target.value,
                                         }))
                                     }
-                                    className="mt-2 w-full rounded-xl border border-[#E8DDD2] px-3 py-3 text-xs text-[#504442] outline-none focus:border-[#A98A72]"
+                                    className="mt-2 w-full rounded-xl border border-[#E8DDD2] px-3 py-3 text-xs text-ecobrew-muted outline-none focus:border-[#A98A72]"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-xs font-semibold text-[#504442]">
+                                <label className="block text-xs font-semibold text-ecobrew-muted">
                                     Waktu Selesai
                                 </label>
 
@@ -1747,12 +1700,12 @@ function SellerOrdersPage() {
                                             confirmed_end_at: event.target.value,
                                         }))
                                     }
-                                    className="mt-2 w-full rounded-xl border border-[#E8DDD2] px-3 py-3 text-xs text-[#504442] outline-none focus:border-[#A98A72]"
+                                    className="mt-2 w-full rounded-xl border border-[#E8DDD2] px-3 py-3 text-xs text-ecobrew-muted outline-none focus:border-[#A98A72]"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-xs font-semibold text-[#504442]">
+                                <label className="block text-xs font-semibold text-ecobrew-muted">
                                     Titik Serah Terima
                                 </label>
 
@@ -1766,12 +1719,12 @@ function SellerOrdersPage() {
                                         }))
                                     }
                                     placeholder="Masukkan lokasi serah terima..."
-                                    className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-[#504442] outline-none focus:border-[#A98A72]"
+                                    className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-ecobrew-muted outline-none focus:border-[#A98A72]"
                                 />
                             </div>
 
                             <div>
-                                <label className="block text-xs font-semibold text-[#504442]">
+                                <label className="block text-xs font-semibold text-ecobrew-muted">
                                     Instruksi untuk Pembeli
                                 </label>
 
@@ -1785,7 +1738,7 @@ function SellerOrdersPage() {
                                         }))
                                     }
                                     placeholder="Contoh: Hubungi penjual ketika tiba di lokasi..."
-                                    className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-[#504442] outline-none focus:border-[#A98A72]"
+                                    className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-ecobrew-muted outline-none focus:border-[#A98A72]"
                                 />
                             </div>
 
@@ -1845,7 +1798,7 @@ function SellerOrdersPage() {
                                         className="text-[#47664C]"
                                     />
 
-                                    <h2 className="text-base font-bold text-[#361F1A]">
+                                    <h2 className="text-base font-bold text-ecobrew-primary">
                                         Selesaikan Pesanan
                                     </h2>
                                 </div>
@@ -1870,7 +1823,7 @@ function SellerOrdersPage() {
                                 Pembeli
                             </p>
 
-                            <p className="mt-1 text-sm font-bold text-[#361F1A]">
+                            <p className="mt-1 text-sm font-bold text-ecobrew-primary">
                                 {getBuyerName(dialog.order)}
                             </p>
 
@@ -1887,38 +1840,30 @@ function SellerOrdersPage() {
 
                         {/* Jumlah aktual */}
                         <div className="mt-5">
-                            <label className="block text-xs font-semibold text-[#504442]">
+                            <label className="block text-xs font-semibold text-ecobrew-muted">
                                 Jumlah Ampas yang Diserahkan (kg)
                             </label>
 
                             <input
                                 type="number"
                                 required
-                                min="0.01"
-                                max={Number(
-                                    dialog.order.requested_quantity_kg
-                                )}
+                                readOnly
+                                min={Number(dialog.order.requested_quantity_kg)}
+                                max={Number(dialog.order.requested_quantity_kg)}
                                 step="0.01"
                                 value={completionForm.delivered_quantity_kg}
-                                onChange={event =>
-                                    setCompletionForm(previous => ({
-                                        ...previous,
-                                        delivered_quantity_kg: event.target.value,
-                                    }))
-                                }
-                                className="mt-2 w-full rounded-xl border border-[#E8DDD2] px-3 py-3 text-sm text-[#504442] outline-none focus:border-[#A98A72] focus:ring-2 focus:ring-[#A98A72]/10"
+                                className="mt-2 w-full cursor-not-allowed rounded-xl border border-[#E8DDD2] bg-[#F8F4EF] px-3 py-3 text-sm text-ecobrew-muted outline-none"
                             />
 
                             <p className="mt-2 text-[10px] leading-4 text-[#A18A7C]">
-                                Masukkan jumlah aktual yang benar-benar diserahkan
-                                kepada Pembeli. Jumlah tidak boleh melebihi
-                                permintaan.
+                                Untuk ketentuan MVP EcoBrew, jumlah yang disalurkan
+                                harus sama dengan jumlah yang diminta.
                             </p>
                         </div>
 
                         {/* Catatan */}
                         <div className="mt-5">
-                            <label className="block text-xs font-semibold text-[#504442]">
+                            <label className="block text-xs font-semibold text-ecobrew-muted">
                                 Catatan Penyaluran (Opsional)
                             </label>
 
@@ -1933,7 +1878,7 @@ function SellerOrdersPage() {
                                     }))
                                 }
                                 placeholder="Tambahkan catatan jika diperlukan..."
-                                className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-[#504442] outline-none focus:border-[#A98A72]"
+                                className="mt-2 w-full resize-none rounded-xl border border-[#E8DDD2] p-3 text-xs text-ecobrew-muted outline-none focus:border-[#A98A72]"
                             />
                         </div>
 
@@ -1994,7 +1939,7 @@ function SellerOrdersPage() {
 
                         <div className="flex items-center justify-between">
                             <div>
-                                <h2 className="text-base font-bold text-[#361F1A]">
+                                <h2 className="text-base font-bold text-ecobrew-primary">
                                     Detail Permintaan
                                 </h2>
 
@@ -2019,7 +1964,7 @@ function SellerOrdersPage() {
                                     Pembeli
                                 </p>
 
-                                <p className="mt-1 text-sm font-bold text-[#361F1A]">
+                                <p className="mt-1 text-sm font-bold text-ecobrew-primary">
                                     {getBuyerName(dialog.order)}
                                 </p>
 
@@ -2036,7 +1981,7 @@ function SellerOrdersPage() {
                                         Listing
                                     </p>
 
-                                    <p className="mt-1 text-xs font-bold text-[#504442]">
+                                    <p className="mt-1 text-xs font-bold text-ecobrew-muted">
                                         {getListingTitle(dialog.order)}
                                     </p>
                                 </div>
@@ -2057,7 +2002,7 @@ function SellerOrdersPage() {
                                     Tujuan Pemanfaatan
                                 </p>
 
-                                <p className="mt-1 text-xs text-[#504442]">
+                                <p className="mt-1 text-xs text-ecobrew-muted">
                                     {getUsageLabel(dialog.order.usage_profile)}
                                 </p>
                             </div>
@@ -2067,7 +2012,7 @@ function SellerOrdersPage() {
                                     Alamat Penjemputan
                                 </p>
 
-                                <p className="mt-1 text-xs leading-5 text-[#504442]">
+                                <p className="mt-1 text-xs leading-5 text-ecobrew-muted">
                                     {dialog.order.listing?.pickup_address || '-'}
                                 </p>
                             </div>
@@ -2077,7 +2022,7 @@ function SellerOrdersPage() {
                                     Catatan Pembeli
                                 </p>
 
-                                <p className="mt-1 text-xs leading-5 text-[#504442]">
+                                <p className="mt-1 text-xs leading-5 text-ecobrew-muted">
                                     {dialog.order.buyer_note || 'Tidak ada catatan.'}
                                 </p>
                             </div>
@@ -2122,7 +2067,7 @@ function SellerOrdersPage() {
                                         Alasan Penolakan
                                     </p>
 
-                                    <p className="mt-1 text-xs leading-5 text-[#504442]">
+                                    <p className="mt-1 text-xs leading-5 text-ecobrew-muted">
                                         {dialog.order.rejection_reason}
                                     </p>
                                 </div>
@@ -2140,7 +2085,7 @@ function SellerOrdersPage() {
                                                 key={history.id}
                                                 className="rounded-lg bg-[#FFFCF8] p-3"
                                             >
-                                                <p className="text-xs font-semibold text-[#504442]">
+                                                <p className="text-xs font-semibold text-ecobrew-muted">
                                                     {getStatusInfo(history.to_status).label}
                                                 </p>
 
@@ -2164,7 +2109,7 @@ function SellerOrdersPage() {
                         <button
                             type="button"
                             onClick={() => setDialog(null)}
-                            className="mt-6 w-full rounded-lg bg-[#4E342E] py-3 text-xs font-semibold text-white transition hover:bg-[#361F1A]"
+                            className="mt-6 w-full rounded-lg bg-ecobrew-brown py-3 text-xs font-semibold text-white transition hover:bg-ecobrew-primary"
                         >
                             Tutup Detail
                         </button>

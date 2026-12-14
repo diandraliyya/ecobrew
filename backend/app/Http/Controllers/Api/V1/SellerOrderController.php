@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Carbon\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -85,6 +86,7 @@ class SellerOrderController extends Controller
                 'created_at',
                 $sort === 'oldest' ? 'asc' : 'desc'
             )
+            ->orderBy('id', $sort === 'oldest' ? 'asc' : 'desc')
             ->paginate($validated['per_page'] ?? 10);
 
         return response()->json([
@@ -160,16 +162,18 @@ class SellerOrderController extends Controller
                 ]);
             }
 
-            $available = round(
-                (float) $batch->quantity_total_kg
-                - (float) $batch->quantity_reserved_kg
-                - (float) $batch->quantity_distributed_kg,
-                2
+            // Hitung stok dalam satuan 0,01 kg agar tidak bergantung
+            // pada operasi floating point.
+            $availableHundredths =
+                $this->kgToHundredths($batch->quantity_total_kg)
+                - $this->kgToHundredths($batch->quantity_reserved_kg)
+                - $this->kgToHundredths($batch->quantity_distributed_kg);
+
+            $requestedHundredths = $this->kgToHundredths(
+                $order->requested_quantity_kg
             );
 
-            $requested = (float) $order->requested_quantity_kg;
-
-            if ($requested > $available) {
+            if ($requestedHundredths > $availableHundredths) {
                 throw ValidationException::withMessages([
                     'stock' => 'Stok tersedia tidak mencukupi untuk memenuhi permintaan ini.',
                 ]);
@@ -177,9 +181,11 @@ class SellerOrderController extends Controller
 
             $previousStatus = $order->status;
 
-            $batch->quantity_reserved_kg = round(
-                (float) $batch->quantity_reserved_kg + $requested,
-                2
+            $reservedHundredths =
+                $this->kgToHundredths($batch->quantity_reserved_kg);
+
+            $batch->quantity_reserved_kg = $this->hundredthsToKg(
+                $reservedHundredths + $requestedHundredths
             );
 
             $batch->save();
@@ -200,7 +206,7 @@ class SellerOrderController extends Controller
             );
 
             return $order;
-        });
+        }, 3);
 
         return response()->json([
             'message' => 'Permintaan berhasil diterima dan stok telah direservasi.',
@@ -259,7 +265,7 @@ class SellerOrderController extends Controller
             );
 
             return $order;
-        });
+        }, 3);
 
         return response()->json([
             'message' => 'Permintaan berhasil ditolak.',
@@ -325,18 +331,26 @@ class SellerOrderController extends Controller
             $order->status = Order::STATUS_SCHEDULED;
             $order->scheduled_at = now();
 
-            $order->confirmed_start_at =
-                $validated['confirmed_start_at'];
+            $order->confirmed_start_at = Carbon::parse(
+    $validated['confirmed_start_at'],
+    'Asia/Jakarta'
+)->utc();
 
-            $order->confirmed_end_at =
-                $validated['confirmed_end_at'];
+$order->confirmed_end_at = Carbon::parse(
+    $validated['confirmed_end_at'],
+    'Asia/Jakarta'
+)->utc();
 
             $order->confirmed_handoff_point =
                 $validated['confirmed_handoff_point']
                 ?? $order->listing->pickup_address;
 
-            $order->seller_instructions =
-                $validated['seller_instructions'] ?? null;
+            $order->seller_instructions = array_key_exists(
+                'seller_instructions',
+                $validated
+            )
+                ? $validated['seller_instructions']
+                : $order->seller_instructions;
 
             $order->save();
 
@@ -353,7 +367,7 @@ class SellerOrderController extends Controller
             );
 
             return $order;
-        });
+        }, 3);
 
         return response()->json([
             'message' => 'Jadwal penjemputan berhasil disimpan.',
@@ -362,7 +376,11 @@ class SellerOrderController extends Controller
     }
 
     /**
-     * Menyelesaikan pesanan dan mencatat transaksi penyaluran.
+     * Menyelesaikan pesanan terjadwal dan mencatat transaksi penyaluran.
+     *
+     * Untuk MVP, jumlah yang disalurkan harus sama dengan jumlah yang diminta.
+     * Pelepasan reservasi, penambahan stok terdistribusi, perubahan status,
+     * transaksi, dan histori dilakukan dalam satu database transaction.
      */
     public function complete(
         Request $request,
@@ -372,6 +390,7 @@ class SellerOrderController extends Controller
             'delivered_quantity_kg' => [
                 'required',
                 'numeric',
+                'decimal:0,2',
                 'min:0.01',
                 'max:99999999.99',
             ],
@@ -394,90 +413,71 @@ class SellerOrderController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            // Pesanan terjadwal dapat diselesaikan setelah serah terima.
-            // Untuk pesanan yang sudah diterima tetapi belum sempat dijadwalkan,
-            // penjual boleh mencatat penyelesaian jika batas waktu usulan pembeli
-            // sudah lewat dan serah terima memang telah dilakukan.
-            $requestedPickupDate = $order->getRawOriginal('requested_pickup_date');
-            $requestedPickupTime = $order->requested_time_to ?: '23:59:59';
-            $requestedPickupEnd = $requestedPickupDate
-                ? new \DateTimeImmutable(
-                    $requestedPickupDate . ' ' . $requestedPickupTime,
-                    new \DateTimeZone('Asia/Jakarta')
-                )
-                : null;
-
-            $pickupWindowHasPassed = $requestedPickupEnd !== null
-                && new \DateTimeImmutable('now', new \DateTimeZone('Asia/Jakarta')) >= $requestedPickupEnd;
-
-            $canCompleteAcceptedOrder =
-                $order->status === Order::STATUS_ACCEPTED
-                && $pickupWindowHasPassed;
-
-            if (
-                $order->status !== Order::STATUS_SCHEDULED
-                && !$canCompleteAcceptedOrder
-            ) {
+            // MVP: penyelesaian hanya diperbolehkan setelah Seller
+            // mengonfirmasi jadwal sehingga status pesanan sudah scheduled.
+            if ($order->status !== Order::STATUS_SCHEDULED) {
                 throw ValidationException::withMessages([
-                    'status' => 'Pesanan hanya dapat diselesaikan setelah waktu usulan pengambilan terlewati atau jadwal penjemputan dikonfirmasi.',
+                    'status' => 'Pesanan hanya dapat diselesaikan setelah jadwal penjemputan dikonfirmasi.',
                 ]);
             }
 
+            // Mencegah transaksi ganda untuk satu pesanan.
             if ($order->transaction()->exists()) {
                 throw ValidationException::withMessages([
                     'transaction' => 'Transaksi untuk pesanan ini sudah tercatat.',
                 ]);
             }
 
+            // Kunci batch agar perubahan inventori tidak saling menimpa.
             $batch = ListingBatch::query()
                 ->whereKey($order->listing_batch_id)
                 ->where('listing_id', $order->listing_id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $requested = round(
-                (float) $order->requested_quantity_kg,
-                2
+            // Gunakan satuan 0,01 kg untuk perbandingan dan pencatatan stok.
+            $requestedHundredths = $this->kgToHundredths(
+                $order->requested_quantity_kg
             );
 
-            $delivered = round(
-                (float) $validated['delivered_quantity_kg'],
-                2
+            $deliveredHundredths = $this->kgToHundredths(
+                $validated['delivered_quantity_kg']
             );
 
-            $reserved = round(
-                (float) $batch->quantity_reserved_kg,
-                2
-            );
-
-            if ($delivered > $requested) {
+            if ($deliveredHundredths !== $requestedHundredths) {
                 throw ValidationException::withMessages([
-                    'delivered_quantity_kg' => 'Jumlah yang disalurkan tidak boleh melebihi jumlah permintaan.',
+                    'delivered_quantity_kg' => 'Jumlah yang disalurkan harus sama dengan jumlah yang diminta ('
+                        . number_format($requestedHundredths / 100, 2, ',', '.')
+                        . ' kg) sesuai ketentuan MVP.',
                 ]);
             }
 
-            if ($reserved < $requested) {
+            $reservedHundredths = $this->kgToHundredths(
+                $batch->quantity_reserved_kg
+            );
+
+            if ($reservedHundredths < $requestedHundredths) {
                 throw ValidationException::withMessages([
                     'stock' => 'Stok reservasi tidak mencukupi untuk menyelesaikan pesanan.',
                 ]);
             }
 
-            // Perbarui stok batch.
-            // Seluruh reservasi dilepas, sedangkan jumlah aktual
-            // yang diserahkan dicatat sebagai stok terdistribusi.
-            $batch->quantity_reserved_kg = round(
-                $reserved - $requested,
-                2
+            // Reservasi dilepas dan jumlah yang sama dicatat sebagai
+            // stok terdistribusi. Total stok batch tidak berubah.
+            $batch->quantity_reserved_kg = $this->hundredthsToKg(
+                $reservedHundredths - $requestedHundredths
             );
 
-            $batch->quantity_distributed_kg = round(
-                (float) $batch->quantity_distributed_kg + $delivered,
-                2
+            $distributedHundredths = $this->kgToHundredths(
+                $batch->quantity_distributed_kg
+            );
+
+            $batch->quantity_distributed_kg = $this->hundredthsToKg(
+                $distributedHundredths + $requestedHundredths
             );
 
             $batch->save();
 
-            // Perbarui status pesanan.
             $previousStatus = $order->status;
             $completedAt = now();
 
@@ -485,35 +485,58 @@ class SellerOrderController extends Controller
             $order->completed_at = $completedAt;
             $order->save();
 
-            // Catat transaksi penyaluran.
+            // Indeks UNIQUE pada transactions.order_id menjadi lapisan
+            // perlindungan tambahan terhadap transaksi ganda.
             Transaction::create([
                 'order_id' => $order->id,
-                'delivered_quantity_kg' => $delivered,
+                'delivered_quantity_kg' => $this->hundredthsToKg(
+                    $requestedHundredths
+                ),
                 'completed_at' => $completedAt,
                 'completed_by' => $sellerId,
                 'notes' => $validated['notes'] ?? null,
             ]);
-
-            // Catat riwayat perubahan status.
-            $historyReason = $previousStatus === Order::STATUS_ACCEPTED
-                ? 'Penyaluran diselesaikan berdasarkan waktu usulan pengambilan yang telah terlewati.'
-                : 'Penyaluran pesanan berhasil diselesaikan.';
 
             $this->recordStatusHistory(
                 $order,
                 $previousStatus,
                 Order::STATUS_COMPLETED,
                 $sellerId,
-                $historyReason
+                'Penyaluran pesanan berhasil diselesaikan sesuai jumlah permintaan.'
             );
 
             return $order;
-        });
+        }, 3);
 
         return response()->json([
             'message' => 'Pesanan berhasil diselesaikan dan transaksi penyaluran telah dicatat.',
             'data' => $order->load($this->orderRelations()),
         ]);
+    }
+
+    /**
+     * Mengubah nilai kilogram dengan presisi dua desimal menjadi satuan 0,01 kg.
+     * Contoh: 12.34 kg menjadi 1234.
+     */
+    private function kgToHundredths(string|int|float|null $quantity): int
+    {
+        return (int) round(
+            (float) ($quantity ?? 0) * 100,
+            0,
+            PHP_ROUND_HALF_UP
+        );
+    }
+
+    /**
+     * Mengubah satuan 0,01 kg menjadi string desimal dua angka.
+     * Contoh: 1234 menjadi "12.34".
+     */
+    private function hundredthsToKg(int $hundredths): string
+    {
+        $whole = intdiv($hundredths, 100);
+        $fraction = $hundredths % 100;
+
+        return sprintf('%d.%02d', $whole, $fraction);
     }
 
     /**
