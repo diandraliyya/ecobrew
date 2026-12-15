@@ -1,4 +1,3 @@
-
 FROM php:8.4-cli
 
 RUN apt-get update && apt-get install -y \
@@ -12,8 +11,14 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
-COPY composer.json composer.lock ./
+# Salin seluruh source code terlebih dahulu
+COPY . .
 
+ENV COMPOSER_ALLOW_SUPERUSER=1
+ENV APP_ENV=production
+ENV APP_DEBUG=false
+
+# Install dependency setelah source code tersedia
 RUN composer install \
     --no-dev \
     --prefer-dist \
@@ -21,16 +26,11 @@ RUN composer install \
     --no-progress \
     --optimize-autoloader
 
-COPY . .
-
 RUN mkdir -p storage/framework/cache \
     storage/framework/sessions \
     storage/framework/views \
     bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache
-
-ENV APP_ENV=production
-ENV APP_DEBUG=false
 
 EXPOSE 10000
 
