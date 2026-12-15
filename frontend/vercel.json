@@ -1,24 +1,8 @@
 {
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "https://ecobrew-production.up.railway.app/api/$1"
-    },
-    {
-      "source": "/sanctum/(.*)",
-      "destination": "https://ecobrew-production.up.railway.app/sanctum/$1"
-    },
-    {
-      "source": "/login",
-      "destination": "https://ecobrew-production.up.railway.app/login"
-    },
-    {
-      "source": "/logout",
-      "destination": "https://ecobrew-production.up.railway.app/logout"
-    },
-    {
-      "source": "/register",
-      "destination": "https://ecobrew-production.up.railway.app/register"
+      "source": "/backend/(.*)",
+      "destination": "https://ecobrew-production.up.railway.app/$1"
     },
     {
       "source": "/(.*)",
