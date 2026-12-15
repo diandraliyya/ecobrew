@@ -3,7 +3,7 @@ FROM php:8.4-cli
 
 RUN apt-get update && apt-get install -y \
     git unzip libpq-dev libzip-dev libicu-dev libxml2-dev \
-    libcurl4-openssl-dev \
+    libcurl4-openssl-dev libonig-dev \
     && docker-php-ext-install \
     pdo_pgsql mbstring bcmath pcntl intl zip dom xml curl \
     && rm -rf /var/lib/apt/lists/*
