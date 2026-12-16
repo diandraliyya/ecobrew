@@ -173,7 +173,6 @@ export default function BuyerEditProfilePage() {
         setSaveError('')
     }
 
-    // Email disimpan melalui endpoint OTP tersendiri, bukan form profil.
     // Jangan reset form atau foto baru yang belum disimpan.
     function handleEmailChanged(updated) {
         setProfile((previous) => previous ? {
@@ -181,10 +180,12 @@ export default function BuyerEditProfilePage() {
             email: updated.email,
             email_verified: updated.email_verified === true,
         } : previous)
+
         setEmailModalOpen(false)
-        setEmailNotice(updated.demo_mode
-            ? 'Email akun dummy berhasil diubah untuk pengujian lokal. Email belum terverifikasi sungguhan.'
-            : 'Email baru berhasil diverifikasi dan disimpan.')
+
+        setEmailNotice(
+            'Alamat email berhasil diubah. Email baru belum terverifikasi.'
+        )
     }
 
     async function handleSubmit(event) {
@@ -399,7 +400,9 @@ export default function BuyerEditProfilePage() {
                                 >
                                     <Pencil size={14} aria-hidden="true" /> Ubah Email
                                 </button>
-                                <p className="mt-1 text-xs text-[#75635C]">Email baru harus diverifikasi. Perubahan email disimpan terpisah dari informasi profil lainnya.</p>
+                                <p className="mt-1 text-xs text-[#75635C]">
+                                    Email dapat diubah dengan konfirmasi password saat ini.
+                                </p>
                                 {emailNotice && (
                                     <p role="status" className="mt-2 rounded-lg bg-[#EFF8EF] p-3 text-xs leading-relaxed text-[#315B36]">{emailNotice}</p>
                                 )}

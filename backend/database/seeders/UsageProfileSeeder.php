@@ -128,24 +128,35 @@ class UsageProfileSeeder extends Seeder
 
             // Masukkan atau perbarui enam profil.
             foreach ($profiles as $profile) {
+                $exists = DB::table('usage_profiles')
+                    ->where('slug', $profile['slug'])
+                    ->exists();
+
+                $values = [
+                    'name' => $profile['name'],
+                    'ideal_purity' => $profile['ideal_purity'],
+                    'ideal_moisture' => $profile['ideal_moisture'],
+                    'max_age_days' => $profile['max_age_days'],
+                    'allow_organic_mix' => $profile['allow_organic_mix'],
+                    'forbidden_materials' => json_encode(
+                        $profile['forbidden_materials']
+                    ),
+                    'processing_tips' => $profile['processing_tips'],
+                    'is_active' => true,
+                    'updated_at' => now(),
+                ];
+
+                // created_at hanya ditentukan ketika profil baru dibuat.
+                if (!$exists) {
+                    $values['created_at'] = now();
+                }
+
                 DB::table('usage_profiles')->updateOrInsert(
                     ['slug' => $profile['slug']],
-                    [
-                        'name' => $profile['name'],
-                        'ideal_purity' => $profile['ideal_purity'],
-                        'ideal_moisture' => $profile['ideal_moisture'],
-                        'max_age_days' => $profile['max_age_days'],
-                        'allow_organic_mix' => $profile['allow_organic_mix'],
-                        'forbidden_materials' => json_encode(
-                            $profile['forbidden_materials']
-                        ),
-                        'processing_tips' => $profile['processing_tips'],
-                        'is_active' => true,
-                        'updated_at' => now(),
-                        'created_at' => now(),
-                    ]
+                    $values
                 );
             }
+
         });
     }
 }

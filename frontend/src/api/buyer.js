@@ -128,18 +128,9 @@ export const getBuyerProfilePhoto = async () => {
     })
 }
 
-// Mengajukan perubahan email Buyer
-// dan meminta kode OTP ke alamat email baru
-export const requestBuyerEmailChange = (data) =>
-    api.post('/api/v1/buyer/profile/email/request', {
+// Memperbarui email Buyer dengan konfirmasi password saat ini
+export const updateBuyerEmail = (data) =>
+    api.patch('/api/v1/buyer/profile/email', {
         new_email: data.new_email,
         current_password: data.current_password,
-    }).then((res) => res.data)
-
-// Memverifikasi OTP dan menyimpan email baru Buyer
-export const verifyBuyerEmailChange = (data) =>
-    api.post('/api/v1/buyer/profile/email/verify', {
-        new_email: data.new_email,
-        current_password: data.current_password,
-        otp: String(data.otp ?? '').trim(),
     }).then((res) => res.data)

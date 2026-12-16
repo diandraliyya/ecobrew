@@ -298,18 +298,11 @@ Route::prefix('v1/buyer')
             [BuyerProfileController::class, 'photo']
         );
 
-        // Mengajukan perubahan email dan mengirim OTP
-        Route::post(
-            '/profile/email/request',
-            [BuyerEmailChangeController::class, 'requestChange']
+        // Mengubah email Buyer dengan konfirmasi password
+        Route::patch(
+            '/profile/email',
+            [BuyerEmailChangeController::class, 'updateEmail']
         );
-
-        // Memverifikasi OTP dan memperbarui email
-        Route::post(
-            '/profile/email/verify',
-            [BuyerEmailChangeController::class, 'verifyChange']
-        );
-
 
         // Chat Buyer - daftar dan pembukaan percakapan
         Route::get(

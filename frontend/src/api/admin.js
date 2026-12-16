@@ -20,9 +20,5 @@ export const updateUserStatus = (id, account_status) =>
   api.patch(`/api/v1/admin/users/${id}/status`, { account_status }).then(data);
 
 export const getAdminListings = (params) => api.get('/api/v1/admin/listings', { params }).then(data);
-// BELUM ADA di blueprint (listing admin = read-only di MVP). Dipakai tombol
-// "Nonaktifkan / Aktifkan Kembali" sesuai Figma; matikan lewat LISTING_MODERATION_ENABLED.
-export const updateListingStatus = (id, status) =>
-  api.patch(`/api/v1/admin/listings/${id}/status`, { status }).then(data);
 
 export const logout = () => api.post('/logout');

@@ -1,6 +1,6 @@
-// Tampilkan tombol moderasi listing (Nonaktifkan / Aktifkan Kembali) seperti di Figma.
-// Blueprint MVP: Data Listing admin read-only -> set false bila backend belum punya endpoint-nya.
-export const LISTING_MODERATION_ENABLED = true;
+// Data Listing Admin bersifat read-only pada versi MVP.
+// Pengelolaan listing dilakukan oleh masing-masing Penjual.
+export const LISTING_MODERATION_ENABLED = false;
 
 export const ROLE_LABEL = { seller: 'Penjual', buyer: 'Pembeli', admin: 'Admin' };
 
