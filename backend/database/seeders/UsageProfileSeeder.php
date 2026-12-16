@@ -29,7 +29,7 @@ class UsageProfileSeeder extends Seeder
                 'ideal_purity' => 'pure',
                 'ideal_moisture' => 'wet',
                 'max_age_days' => 1,
-                'allow_organic_mix' => true,
+                'allow_organic_mix' => false,
                 'forbidden_materials' => [
                     'plastic', 'metal', 'glass', 'chemical'
                 ],
