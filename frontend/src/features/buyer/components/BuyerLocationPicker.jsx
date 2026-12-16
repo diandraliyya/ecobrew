@@ -43,7 +43,7 @@ export default function BuyerLocationPicker({
                         ),
                     })
                 }
-            } catch (err) {
+            } catch {
                 if (!cancelled) {
                     setError(
                         'Gagal memuat lokasi tersimpan.'

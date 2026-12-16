@@ -123,7 +123,12 @@ export default function AdminUsersPage() {
         <Pagination meta={meta} noun="pengguna" onPage={(p) => setParam('page', String(p))} />
       </Card>
 
-      <RejectModal target={rejectTarget} onClose={() => setRejectTarget(null)} onSubmit={reject} />
+      <RejectModal
+        key={rejectTarget?.id ?? 'closed'}
+        target={rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        onSubmit={reject}
+      />
       <ConfirmModal open={!!toggleTarget} onClose={() => setToggleTarget(null)} onConfirm={toggle}
         title={toggleTarget?.to === 'disabled' ? 'Nonaktifkan akun?' : 'Aktifkan kembali akun?'}
         confirmLabel={toggleTarget?.to === 'disabled' ? 'Nonaktifkan' : 'Aktifkan Kembali'}

@@ -588,7 +588,7 @@ function WeeklySchedule({ orders }) {
 
             <div className="mt-5 grid grid-cols-7 gap-1">
 
-                {weekDays.map((date, index) => {
+                {weekDays.map((date) => {
                     const dateKey = getDateKey(date)
 
                     const count = scheduledOrders.filter(order =>

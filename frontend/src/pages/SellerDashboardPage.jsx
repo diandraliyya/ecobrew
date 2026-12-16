@@ -24,6 +24,7 @@ import SellerPageHeader from '../components/layout/SellerPageHeader'
 // KONSTANTA
 // ==========================================
 
+const EMPTY_ORDER_STATUSES = [];
 const STATUS_META = {
     pending: {
         label: 'Menunggu Konfirmasi',
@@ -197,7 +198,7 @@ function SellerDashboardPage() {
     // =====================================
 
     const monthlyData = dashboard?.monthly_deliveries || []
-    const orderStatuses = dashboard?.order_statuses || []
+    const orderStatuses = dashboard?.order_statuses || EMPTY_ORDER_STATUSES;
 
     const maxDelivery = Math.max(
         1,

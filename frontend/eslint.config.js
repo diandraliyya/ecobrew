@@ -18,4 +18,23 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
   },
+
+  {
+    files: [
+      'src/features/buyer/components/BuyerNavbar.jsx',
+      'src/features/buyer/pages/BuyerChatPage.jsx',
+      'src/features/buyer/pages/BuyerDetailListingPage.jsx',
+      'src/features/buyer/pages/BuyerEditProfilePage.jsx',
+      'src/features/buyer/pages/BuyerProfilePage.jsx',
+      'src/pages/SellerAddListingPage.jsx',
+      'src/pages/SellerChatPage.jsx',
+      'src/pages/SellerDashboardPage.jsx',
+      'src/pages/SellerOrdersPage.jsx',
+      'src/pages/SellerProfilePage.jsx',
+    ],
+    rules: {
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
+
 ])

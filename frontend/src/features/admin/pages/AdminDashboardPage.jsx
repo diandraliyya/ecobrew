@@ -167,7 +167,12 @@ export default function AdminDashboardPage() {
         </DataTable>
       </Card>
 
-      <RejectModal target={rejectTarget} onClose={() => setRejectTarget(null)} onSubmit={reject} />
+      <RejectModal
+        key={rejectTarget?.id ?? 'closed'}
+        target={rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        onSubmit={reject}
+      />
     </div>
   );
 }

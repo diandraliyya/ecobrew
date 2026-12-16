@@ -241,7 +241,6 @@ export function Modal({ open, title, onClose, children, footer, width = 480 }) {
 export function RejectModal({ target, onClose, onSubmit }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (target) setReason(''); }, [target]);
   const valid = reason.trim().length >= 5;
   async function submit() {
     setBusy(true);
@@ -280,6 +279,7 @@ export function ConfirmModal({ open, title, message, confirmLabel, onClose, onCo
 
 /* ---------- Toast ---------- */
 const ToastCtx = createContext({ success: () => {}, error: () => {} });
+// eslint-disable-next-line react-refresh/only-export-components
 export const useToast = () => useContext(ToastCtx);
 
 export function ToastProvider({ children }) {
